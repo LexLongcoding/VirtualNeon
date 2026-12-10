@@ -6,14 +6,30 @@
 #pragma once
 #include "vn_params.h"
 
+// Portability: GCC/Clang (incl. the freestanding WebAssembly build) use compiler builtins so no libc is
+// needed; MSVC has no __builtin_* functions, so it uses the C runtime equivalents.
+#if defined(_MSC_VER) && !defined(__clang__)
+  #include <string.h>
+  #include <math.h>
+  #define VN_MEMCPY(d, s, n) memcpy (d, s, n)
+  #define VN_MEMSET(d, c, n) memset (d, c, n)
+  #define VN_FABSF(x) fabsf (x)
+  #define VN_SQRTF(x) sqrtf (x)
+#else
+  #define VN_MEMCPY(d, s, n) __builtin_memcpy (d, s, n)
+  #define VN_MEMSET(d, c, n) __builtin_memset (d, c, n)
+  #define VN_FABSF(x) __builtin_fabsf (x)
+  #define VN_SQRTF(x) __builtin_sqrtf (x)
+#endif
+
 namespace vn {
 
 // ------------------------------------------------------------------ math
 static const float PI = 3.14159265358979f;
 static const float TWO_PI = 6.28318530717959f;
 
-static inline float vabs(float x) { return __builtin_fabsf(x); }
-static inline float vsqrt(float x) { return __builtin_sqrtf(x); }
+static inline float vabs(float x) { return VN_FABSF(x); }
+static inline float vsqrt(float x) { return VN_SQRTF(x); }
 static inline float vmin(float a, float b) { return a < b ? a : b; }
 static inline float vmax(float a, float b) { return a > b ? a : b; }
 static inline float vclamp(float x, float lo, float hi) { return x < lo ? lo : (x > hi ? hi : x); }
@@ -41,7 +57,7 @@ static inline float vexp2(float x) {
             f * (0.00133336f + f * (0.00015404f + f * 0.0000152527f))))));
   int bits = (i + 127) << 23;
   float s;
-  __builtin_memcpy(&s, &bits, 4);
+  VN_MEMCPY(&s, &bits, 4);
   return p * s;
 }
 static inline float vtanh(float x) {
@@ -264,11 +280,11 @@ struct Engine {
     reset();
   }
   void reset() {
-    for (int i = 0; i < MAX_VOICES; i++) { Voice z; __builtin_memset(&z, 0, sizeof(Voice)); v[i] = z; }
-    __builtin_memset(mfxBuf, 0, sizeof(mfxBuf));
-    __builtin_memset(dlyBuf, 0, sizeof(dlyBuf));
-    __builtin_memset(apState, 0, sizeof(apState));
-    for (int i = 0; i < 7; i++) { __builtin_memset(&eq[i], 0, sizeof(Biquad)); eq[i].b0 = 1.f; }
+    for (int i = 0; i < MAX_VOICES; i++) { Voice z; VN_MEMSET(&z, 0, sizeof(Voice)); v[i] = z; }
+    VN_MEMSET(mfxBuf, 0, sizeof(mfxBuf));
+    VN_MEMSET(dlyBuf, 0, sizeof(dlyBuf));
+    VN_MEMSET(apState, 0, sizeof(apState));
+    for (int i = 0; i < 7; i++) { VN_MEMSET(&eq[i], 0, sizeof(Biquad)); eq[i].b0 = 1.f; }
     phFb[0] = phFb[1] = flFb[0] = flFb[1] = dlyLp[0] = dlyLp[1] = 0;
     mfxPos = dlyPos = 0; mfxPh = 0; dlyCur = -1.f;
     bend = 0; wheel = 0; sustain = 0; monoCount = 0; lastPitch = -1.f;
