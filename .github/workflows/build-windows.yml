@@ -1,7 +1,8 @@
 # Virtual Neon CI
 #  - every push / manual run: build the Windows VST3 + Standalone (artifact "VirtualNeon-Windows")
 #  (the playable browser version is hosted on the lexlongcoding.github.io site under /virtualneon/)
-#  - push a tag like v1.0.0: publish a GitHub Release with the binaries, the browser version and the manual
+#  - release: when VERSION (e.g. 1.0.0) has no GitHub Release yet, a push to main publishes v<VERSION> with the
+#    binaries, the browser version and the manual (pushing a tag like v1.0.1 works too). Bump VERSION to release again.
 name: Build
 
 on:
@@ -40,28 +41,37 @@ jobs:
           path: out
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     needs: windows
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+      - name: Decide version
+        id: ver
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then TAG="$GITHUB_REF_NAME"; else TAG="v$(tr -d '[:space:]' < VERSION)"; fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists - bump VERSION to publish a new one."; echo "skip=1" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/download-artifact@v4
+        if: steps.ver.outputs.skip != '1'
         with:
           name: VirtualNeon-Windows
           path: out
-      - name: Package
+      - name: Package and publish
+        if: steps.ver.outputs.skip != '1'
         run: |
+          TAG="${{ steps.ver.outputs.tag }}"
           cd out
-          zip -qr "../VirtualNeon-${GITHUB_REF_NAME}-Windows-VST3.zip" "Virtual Neon.vst3"
-          zip -q "../VirtualNeon-${GITHUB_REF_NAME}-Windows-Standalone.zip" "Virtual Neon.exe"
+          zip -qr "../VirtualNeon-${TAG}-Windows-VST3.zip" "Virtual Neon.vst3"
+          zip -q "../VirtualNeon-${TAG}-Windows-Standalone.zip" "Virtual Neon.exe"
           cd ..
           cp out/VirtualNeon.html out/VirtualNeon-User-Manual.pdf .
-      - name: Publish release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" \
-            "VirtualNeon-${GITHUB_REF_NAME}-Windows-VST3.zip" \
-            "VirtualNeon-${GITHUB_REF_NAME}-Windows-Standalone.zip" \
+          gh release create "$TAG" --target "$GITHUB_SHA" \
+            "VirtualNeon-${TAG}-Windows-VST3.zip" \
+            "VirtualNeon-${TAG}-Windows-Standalone.zip" \
             VirtualNeon.html VirtualNeon-User-Manual.pdf \
-            --title "Virtual Neon ${GITHUB_REF_NAME}" --notes-file .github/RELEASE_NOTES.md
+            --title "Virtual Neon ${TAG}" --notes-file .github/RELEASE_NOTES.md

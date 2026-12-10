@@ -44,7 +44,7 @@ so it also works offline from disk. If a page's security policy blocks AudioWork
 
 **Option A: download it.** Ready-made Windows builds are on the [Releases page](https://github.com/lexlongcoding/virtualneon/releases/latest).
 The included workflow `.github/workflows/build-windows.yml` builds every push on `windows-latest` (artifact **VirtualNeon-Windows**)
-and publishes a release when you push a tag such as `v1.0.1`.
+and publishes a GitHub Release whenever the number in `VERSION` has no release yet. Bump `VERSION` and push to release again.
 
 **Option B: build locally.**
 
@@ -72,6 +72,7 @@ synced LFOs and synced delay follow the DAW tempo, and the arp locks to the DAW'
 ## Project layout
 
 ```
+VERSION                release version (bump it to publish a new GitHub Release)
 engine/vn_params.h     parameter table: the single source of truth (108 params)
 engine/vn_engine.h     the whole DSP engine; header-only, no libc, shared by WASM and JUCE
 engine/vn_wasm.cpp     WebAssembly exports for the browser
