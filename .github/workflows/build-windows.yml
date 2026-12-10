@@ -1,0 +1,67 @@
+# Virtual Neon CI
+#  - every push / manual run: build the Windows VST3 + Standalone (artifact "VirtualNeon-Windows")
+#  (the playable browser version is hosted on the lexlongcoding.github.io site under /virtualneon/)
+#  - push a tag like v1.0.0: publish a GitHub Release with the binaries, the browser version and the manual
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S plugin -B build -G "Visual Studio 17 2022" -A x64
+
+      - name: Build (Release)
+        run: cmake --build build --config Release --parallel
+
+      - name: Collect binaries
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item -Recurse "build/VirtualNeon_artefacts/Release/VST3/Virtual Neon.vst3" out/
+          Copy-Item "build/VirtualNeon_artefacts/Release/Standalone/Virtual Neon.exe" out/
+          Copy-Item VirtualNeon.html out/
+          Copy-Item docs/VirtualNeon-User-Manual.pdf out/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VirtualNeon-Windows
+          path: out
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: windows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: VirtualNeon-Windows
+          path: out
+      - name: Package
+        run: |
+          cd out
+          zip -qr "../VirtualNeon-${GITHUB_REF_NAME}-Windows-VST3.zip" "Virtual Neon.vst3"
+          zip -q "../VirtualNeon-${GITHUB_REF_NAME}-Windows-Standalone.zip" "Virtual Neon.exe"
+          cd ..
+          cp out/VirtualNeon.html out/VirtualNeon-User-Manual.pdf .
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "VirtualNeon-${GITHUB_REF_NAME}-Windows-VST3.zip" \
+            "VirtualNeon-${GITHUB_REF_NAME}-Windows-Standalone.zip" \
+            VirtualNeon.html VirtualNeon-User-Manual.pdf \
+            --title "Virtual Neon ${GITHUB_REF_NAME}" --notes-file .github/RELEASE_NOTES.md

@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Virtual Neon - Polyphonic Virtual Analog Synth</title>
+<meta name="claude:search" content="A playable polyphonic virtual analog synthesizer in the browser, styled like a classic compact hardware synth with woodgrain side panels and neon-lit knobs. Play it with the on-screen keyboard, computer keys or a MIDI controller; shape sound with three oscillators, a filter, envelopes, two LFOs, modulation effects, delay, a graphic EQ and a step arpeggiator. Includes an oscilloscope, spectrum display and presets.">
+<style>
+:root{
+  --c-osc:#22e8ff; --c-mix:#7dffea; --c-flt:#ff2bd6; --c-env:#ffb02e; --c-amp:#ffd84a; --c-lfo:#3dff8b; --c-lfo2:#c86bff;
+  --c-mod:#ff7a3d; --c-fx:#9a6bff; --c-dly:#4d8bff; --c-eq:#2bd9ff; --c-arp:#ff3b7b;
+  --panel:#141419; --panel2:#1b1b22; --line:rgba(255,255,255,.08); --text:#e9e9f2; --dim:#8b8b9e;
+  --font: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#050507;color:var(--text);font-family:var(--font);overflow-x:hidden;user-select:none;-webkit-user-select:none}
+body{background:radial-gradient(ellipse at 50% -10%,#1d1430 0%,#07070b 55%,#030304 100%)}
+#stage{width:1640px;transform-origin:0 0;position:relative;margin:0 auto}
+.synth{display:flex;margin:14px 10px;border-radius:10px;box-shadow:0 30px 80px rgba(0,0,0,.8),0 0 0 1px #000}
+.wood{width:56px;flex:none;position:relative;
+  background-color:#7a3f1c;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='1000'%3E%3Cfilter id='g' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.55 0.006' numOctaves='3' seed='11'/%3E%3CfeColorMatrix values='0 0 0 0 0.13 0 0 0 0 0.05 0 0 0 0 0.01 3.2 0 0 0 -1.35'/%3E%3C/filter%3E%3Crect width='160' height='1000' filter='url(%23g)'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='1000'%3E%3Cfilter id='f' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.09 0.0025' numOctaves='2' seed='5'/%3E%3CfeColorMatrix values='0 0 0 0 0.98 0 0 0 0 0.72 0 0 0 0 0.45 2.4 0 0 0 -1.15'/%3E%3C/filter%3E%3Crect width='160' height='1000' filter='url(%23f)'/%3E%3C/svg%3E"),
+    linear-gradient(90deg,#3a1a09 0%,#8a4a24 18%,#b06a35 45%,#8b4a22 75%,#3a1906 100%);
+  background-size:160px 1000px,160px 1000px,100% 100%;
+}
+.wood.l{border-radius:10px 0 0 10px;box-shadow:inset -3px 0 6px rgba(0,0,0,.6),inset 2px 0 2px rgba(255,220,180,.18)}
+.wood.r{border-radius:0 10px 10px 0;box-shadow:inset 3px 0 6px rgba(0,0,0,.6),inset -2px 0 2px rgba(255,220,180,.12)}
+.wood::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(180deg,rgba(255,255,255,.07),transparent 20%,transparent 80%,rgba(0,0,0,.35))}
+.panel{flex:1;padding:10px 14px 14px;position:relative;
+  background:
+    repeating-linear-gradient(90deg,rgba(255,255,255,.012) 0 1px,transparent 1px 3px),
+    linear-gradient(180deg,#1d1d25 0%,#121217 30%,#0f0f13 100%);
+  border-top:1px solid #33333e;border-bottom:1px solid #000}
+
+/* ---------- top bar */
+.top{display:flex;align-items:center;gap:14px;height:86px;padding:0 4px 8px;border-bottom:1px solid var(--line);margin-bottom:8px}
+.logo{width:250px;flex:none;line-height:1}
+.logo .n{font-family:"Brush Script MT","Segoe Script","Lucida Handwriting",cursive;font-size:44px;color:#fff;letter-spacing:1px;
+  text-shadow:0 0 4px #fff,0 0 10px var(--c-flt),0 0 22px var(--c-flt),0 0 40px #ff2bd6aa;animation:flick 9s infinite}
+.logo .s{font-size:9.5px;letter-spacing:3.2px;color:var(--dim);margin-top:4px;text-transform:uppercase}
+@keyframes flick{0%,92%,100%{opacity:1}93%{opacity:.75}94%{opacity:1}96%{opacity:.85}}
+.box{background:#0a0a0e;border:1px solid #2a2a35;border-radius:6px;box-shadow:inset 0 2px 8px rgba(0,0,0,.8)}
+.presets{display:flex;flex-direction:column;gap:5px;width:330px;flex:none}
+.presets .row{display:flex;gap:5px;align-items:center}
+.lcdtxt{font-family:Consolas,"Courier New",monospace;color:#9effe9;text-shadow:0 0 6px #22e8ff99}
+select.lcd{appearance:none;-webkit-appearance:none;background:#071012;color:#9effe9;border:1px solid #1d3a3f;border-radius:4px;
+  font-family:Consolas,"Courier New",monospace;font-size:11.5px;padding:3px 18px 3px 6px;text-shadow:0 0 6px #22e8ff88;cursor:pointer;outline:none;
+  background-image:linear-gradient(45deg,transparent 50%,#4fe 50%),linear-gradient(135deg,#4fe 50%,transparent 50%);
+  background-position:calc(100% - 9px) 52%,calc(100% - 5px) 52%;background-size:4px 4px;background-repeat:no-repeat;box-shadow:inset 0 0 8px rgba(0,255,240,.07)}
+select.lcd:hover{border-color:#2bd9ff88}
+select.lcd option,select.lcd optgroup{background:#0b1416;color:#bff}
+#presetSel{flex:1;font-size:14px;padding:5px 22px 5px 8px}
+.btn{background:linear-gradient(180deg,#2c2c36,#1b1b22);border:1px solid #3a3a48;border-bottom-color:#111;color:#cfd0dc;border-radius:5px;
+  font-size:10px;letter-spacing:.8px;text-transform:uppercase;padding:5px 9px;cursor:pointer;font-family:var(--font);white-space:nowrap}
+.btn:hover{border-color:#5a5a70;color:#fff}
+.btn:active{transform:translateY(1px)}
+.btn.sq{width:26px;padding:5px 0;text-align:center}
+.tog{position:relative;padding-left:20px}
+.tog::before{content:"";position:absolute;left:7px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:#3a1d24;box-shadow:inset 0 1px 1px #000}
+.tog.on{color:#fff;border-color:color-mix(in srgb,var(--c,#ff3b7b) 70%,#000);box-shadow:0 0 10px color-mix(in srgb,var(--c,#ff3b7b) 45%,transparent),inset 0 0 8px color-mix(in srgb,var(--c,#ff3b7b) 25%,transparent)}
+.tog.on::before{background:var(--c,#ff3b7b);box-shadow:0 0 6px var(--c,#ff3b7b),0 0 12px var(--c,#ff3b7b)}
+#scope{width:330px;height:70px;display:block}
+.scopewrap{position:relative}
+.scopewrap span{position:absolute;left:7px;top:4px;font-size:8.5px;letter-spacing:2px;color:#3dff8b88}
+.status{display:flex;flex-direction:column;gap:6px;font-size:9.5px;color:var(--dim);letter-spacing:1px;text-transform:uppercase}
+.leds{display:flex;gap:4px;align-items:center}
+.led{width:8px;height:8px;border-radius:50%;background:#1b2a24;box-shadow:inset 0 1px 1px #000}
+.led.on{background:#3dff8b;box-shadow:0 0 6px #3dff8b,0 0 12px #3dff8b88}
+.led.midi.on{background:#ff3b7b;box-shadow:0 0 6px #ff3b7b,0 0 12px #ff3b7b}
+#power{font-size:12px;padding:9px 14px;--c:#3dff8b}
+.spacer{flex:1}
+
+/* ---------- sections */
+.rowS{display:flex;gap:8px;margin-bottom:8px;align-items:stretch}
+.sec{position:relative;background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.01));border:1px solid var(--line);
+  border-radius:8px;padding:22px 10px 8px;--c:var(--c-osc)}
+.sec>h3{position:absolute;top:0;left:10px;right:10px;margin:0;height:18px;font-size:10px;font-weight:700;letter-spacing:2.6px;color:#fff;
+  text-transform:uppercase;display:flex;align-items:center;gap:8px}
+.sec>h3::before{content:"";width:16px;height:3px;border-radius:2px;background:var(--c);box-shadow:0 0 6px var(--c),0 0 14px var(--c)}
+.sec>h3::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 45%,transparent),transparent)}
+.sec>h3 .extra{order:3;display:flex;gap:4px}
+.ctl{display:flex;gap:6px;align-items:flex-end;flex-wrap:wrap}
+.cell{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:48px}
+.cell label{font-size:9px;letter-spacing:.9px;text-transform:uppercase;color:#b8b8c8;white-space:nowrap}
+.cell .val{font-size:9px;color:var(--dim);font-family:Consolas,monospace;height:11px;white-space:nowrap}
+
+/* knob */
+.knob{position:relative;width:44px;height:44px;cursor:ns-resize;touch-action:none}
+.knob.big{width:62px;height:62px}
+.knob.sm{width:34px;height:34px}
+.knob .ring,.knob .mring{position:absolute;inset:0;border-radius:50%;
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px))}
+.knob .ring{filter:drop-shadow(0 0 3px var(--c))}
+.knob .mring{inset:-5px;-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2.5px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 2.5px),#000 calc(100% - 2px));opacity:.95}
+.knob .cap{position:absolute;inset:7px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#4a4a56 0%,#24242c 45%,#141418 100%);
+  box-shadow:0 3px 6px rgba(0,0,0,.7),inset 0 1px 1px rgba(255,255,255,.18),0 0 0 1px #000}
+.knob .cap i{position:absolute;left:50%;top:3px;width:2px;height:32%;margin-left:-1px;border-radius:1px;background:#fff;box-shadow:0 0 4px var(--c),0 0 8px var(--c)}
+.knob.big .cap{inset:9px}
+.knob:hover .cap{box-shadow:0 3px 6px rgba(0,0,0,.7),inset 0 1px 1px rgba(255,255,255,.25),0 0 0 1px #000,0 0 14px color-mix(in srgb,var(--c) 40%,transparent)}
+.knob.learn{outline:2px dashed #ff3b7b;outline-offset:5px;border-radius:50%;animation:pulse 1s infinite}
+@keyframes pulse{50%{outline-color:transparent}}
+.learnmode .knob{outline:1px dotted #ff3b7b77;outline-offset:5px;border-radius:50%}
+
+/* osc wave preview */
+.wavebox{display:flex;flex-direction:column;gap:4px;width:116px}
+.wavebox canvas{width:116px;height:44px;display:block}
+.wavebox select{width:116px}
+
+/* adsr */
+.envcv{width:100%;height:34px;display:block;margin-bottom:5px}
+
+/* mod patch */
+.patch{display:grid;grid-template-columns:14px 100px 16px 112px 120px;gap:3px 5px;align-items:center;font-size:10px}
+.patch .num{color:var(--dim);font-family:Consolas,monospace;font-size:10px}
+.patch .arrow{color:var(--c-mod);text-shadow:0 0 6px var(--c-mod);text-align:center}
+.patch select{width:100%;font-size:10.5px;padding:2px 16px 2px 5px}
+.hslider{position:relative;height:16px;cursor:ew-resize;touch-action:none}
+.hslider .tr{position:absolute;left:0;right:0;top:7px;height:2px;background:#2a2a35;border-radius:1px}
+.hslider .fill{position:absolute;top:6px;height:4px;background:var(--c);border-radius:2px;box-shadow:0 0 6px var(--c)}
+.hslider .th{position:absolute;top:2px;width:6px;height:12px;margin-left:-3px;background:#ddd;border-radius:2px;box-shadow:0 0 5px var(--c)}
+.hslider .tx{position:absolute;right:-1px;top:-11px;font-size:8.5px;color:var(--dim);font-family:Consolas,monospace}
+
+/* eq */
+.eqwrap{display:flex;gap:8px;align-items:stretch}
+#eqcv{width:210px;height:118px;display:block}
+.vsl{display:flex;flex-direction:column;align-items:center;gap:3px}
+.vslider{position:relative;width:18px;height:96px;cursor:ns-resize;touch-action:none}
+.vslider .tr{position:absolute;top:0;bottom:0;left:8px;width:2px;background:#2a2a35}
+.vslider .zero{position:absolute;left:3px;right:3px;top:50%;height:1px;background:#555}
+.vslider .fill{position:absolute;left:7px;width:4px;background:var(--c);box-shadow:0 0 6px var(--c);border-radius:2px}
+.vslider .th{position:absolute;left:1px;width:16px;height:7px;margin-top:-3.5px;background:linear-gradient(#eee,#999);border-radius:2px;box-shadow:0 0 6px var(--c)}
+.vsl label{font-size:8.5px;color:#aaa}
+
+/* arp */
+.steps{display:flex;gap:4px;align-items:flex-end;padding:0 4px}
+.step.beat{margin-left:8px}
+.step{display:flex;flex-direction:column;align-items:center;gap:4px}
+.step b{display:block;width:34px;height:30px;border-radius:5px;cursor:pointer;background:linear-gradient(180deg,#2a2a33,#18181e);border:1px solid #3a3a46;
+  border-bottom-color:#0b0b0e;position:relative;transition:box-shadow .08s}
+.step b::after{content:"";position:absolute;left:6px;right:6px;top:6px;height:4px;border-radius:2px;background:#2b1820}
+.step.on b{border-color:#ff3b7b99;box-shadow:0 0 10px #ff3b7b66,inset 0 0 10px #ff3b7b33}
+.step.on b::after{background:#ff3b7b;box-shadow:0 0 6px #ff3b7b,0 0 12px #ff3b7b}
+.step.cur b{box-shadow:0 0 18px #fff8,inset 0 0 14px #ff3b7b88;border-color:#fff}
+.step.cur b::after{background:#fff;box-shadow:0 0 8px #fff,0 0 16px #ff3b7b}
+.step.dis{opacity:.32}
+.step span{font-size:9px;color:var(--dim);font-family:Consolas,monospace}
+
+/* keyboard */
+.kbrow{display:flex;gap:12px;align-items:stretch;margin-top:2px}
+.wheels{display:flex;gap:10px;padding:8px 12px;align-items:center}
+.wheel{width:26px;height:118px;border-radius:6px;background:linear-gradient(90deg,#0b0b0d,#24242b 50%,#0b0b0d);border:1px solid #333;position:relative;cursor:ns-resize;touch-action:none;overflow:hidden}
+.wheel .w{position:absolute;left:2px;right:2px;height:22px;margin-top:-11px;border-radius:4px;background:repeating-linear-gradient(180deg,#555 0 2px,#2a2a30 2px 5px);
+  box-shadow:0 0 8px var(--c),inset 0 0 3px #000}
+.wheels label{display:block;text-align:center;font-size:8.5px;color:var(--dim);letter-spacing:1px;margin-top:4px}
+#keys{position:relative;height:132px;flex:1;border-radius:0 0 6px 6px;overflow:hidden;background:#000;border-top:3px solid #b8143f;box-shadow:0 -2px 12px #ff2b6b66}
+#keys .wk{position:absolute;top:0;height:100%;background:linear-gradient(180deg,#d9d9df,#fafafa 70%,#e3e3ea);border:1px solid #888;border-top:none;border-radius:0 0 5px 5px;cursor:pointer}
+#keys .bk{position:absolute;top:0;height:60%;z-index:2;background:linear-gradient(180deg,#0a0a0c,#26262c 85%,#111);border-radius:0 0 4px 4px;border:1px solid #000;cursor:pointer;box-shadow:0 3px 4px rgba(0,0,0,.5)}
+#keys .wk.down{background:linear-gradient(180deg,#9ff,#e8ffff);box-shadow:inset 0 0 18px #22e8ff,0 0 14px #22e8ff}
+#keys .bk.down{background:linear-gradient(180deg,#027,#0bd);box-shadow:0 0 14px #22e8ff}
+#keys .wk span{position:absolute;bottom:5px;left:0;right:0;text-align:center;font-size:8.5px;color:#888}
+.kbside{display:flex;flex-direction:column;gap:6px;justify-content:center;font-size:9px;color:var(--dim);letter-spacing:1px;text-transform:uppercase;align-items:center;width:84px}
+
+/* hint bar + overlays */
+.hint{height:24px;margin-top:8px;display:flex;align-items:center;gap:10px;font-size:11px;color:#aab;padding:0 10px}
+.hint b{color:#fff;font-weight:600}
+.hint .k{color:#22e8ff}
+#menu{position:fixed;z-index:50;background:#111118;border:1px solid #333;border-radius:6px;padding:4px 0;min-width:190px;box-shadow:0 10px 30px #000c;display:none;font-size:12px}
+#menu div{padding:6px 14px;cursor:pointer;color:#ddd}
+#menu div:hover{background:#ff2bd633;color:#fff}
+#menu .sep{height:1px;background:#333;margin:4px 0;padding:0}
+#menu .hd{color:#777;font-size:10px;letter-spacing:1px;text-transform:uppercase;cursor:default}
+#menu .hd:hover{background:none;color:#777}
+#tip{position:fixed;z-index:60;pointer-events:none;background:#000d;border:1px solid #22e8ff66;color:#bff;font-family:Consolas,monospace;font-size:11px;padding:3px 7px;border-radius:4px;display:none;box-shadow:0 0 10px #22e8ff44}
+#overlay{position:fixed;inset:0;z-index:40;background:rgba(3,3,6,.72);display:flex;align-items:center;justify-content:center;backdrop-filter:blur(3px)}
+#overlay .card{background:#121218;border:1px solid #333;border-radius:12px;padding:30px 38px;text-align:center;max-width:520px;box-shadow:0 0 60px #ff2bd633}
+#overlay h1{margin:0 0 8px;font-family:"Brush Script MT","Segoe Script",cursive;font-weight:400;font-size:52px;text-shadow:0 0 10px #ff2bd6,0 0 30px #ff2bd6}
+#overlay p{color:#aab;font-size:13px;line-height:1.55}
+#overlay .btn{font-size:14px;padding:12px 26px;margin-top:10px;--c:#3dff8b}
+.help{display:none;position:fixed;inset:0;z-index:45;background:rgba(3,3,6,.8);align-items:center;justify-content:center}
+.help.show{display:flex}
+.help .card{background:#121218;border:1px solid #333;border-radius:12px;padding:24px 30px;max-width:720px;font-size:13px;line-height:1.6;color:#ccd;columns:2;column-gap:30px}
+.help h2{column-span:all;margin:0 0 10px;color:#fff}
+.help b{color:#22e8ff}
+input[type=file]{display:none}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="synth">
+    <div class="wood l"></div>
+    <div class="panel" id="panel">
+      <div class="top">
+        <div class="logo"><div class="n">Virtual Neon</div><div class="s">Polyphonic Virtual Analog Synthesizer</div></div>
+        <div class="presets">
+          <div class="row">
+            <button class="btn sq" id="prevP" title="Previous preset">&#9664;</button>
+            <select class="lcd" id="presetSel"></select>
+            <button class="btn sq" id="nextP" title="Next preset">&#9654;</button>
+          </div>
+          <div class="row">
+            <button class="btn" id="saveP">Save</button>
+            <button class="btn" id="exportP">Export</button>
+            <button class="btn" id="importP">Import</button>
+            <button class="btn" id="randP" title="Generate a random but musical patch">Randomize Patch</button>
+            <input type="file" id="importFile" accept=".json,.vnpreset">
+          </div>
+        </div>
+        <div class="scopewrap box"><canvas id="scope" width="660" height="140"></canvas><span>SCOPE</span></div>
+        <div class="status">
+          <div class="leds">VOICES&nbsp;<span id="vleds"></span></div>
+          <div class="leds">MIDI&nbsp;<span class="led midi" id="midiLed"></span>&nbsp;<select class="lcd" id="midiIn" style="width:150px"><option>No MIDI</option></select></div>
+          <div class="leds">CH&nbsp;<select class="lcd" id="midiCh" style="width:64px"></select>
+            <button class="btn tog" id="learnBtn" style="--c:#ff3b7b">Learn</button>
+            <button class="btn" id="panicBtn" title="All notes off">Panic</button>
+            <button class="btn" id="helpBtn">?</button></div>
+        </div>
+        <div class="spacer"></div>
+        <div class="cell" id="masterCell"></div>
+        <button class="btn tog" id="power">Power</button>
+      </div>
+      <div id="sections"></div>
+      <div class="kbrow">
+        <div class="wheels box">
+          <div><div class="wheel" id="pbWheel" style="--c:#22e8ff"><div class="w"></div></div><label>PITCH</label></div>
+          <div><div class="wheel" id="modWheel" style="--c:#ff2bd6"><div class="w"></div></div><label>MOD</label></div>
+        </div>
+        <div class="kbside box">
+          <span>Octave</span>
+          <div class="row" style="display:flex;gap:4px"><button class="btn sq" id="octDn">&minus;</button><button class="btn sq" id="octUp">+</button></div>
+          <span class="lcdtxt" id="octTxt" style="font-size:12px">C3</span>
+          <button class="btn tog" id="holdBtn" style="--c:#22e8ff">Hold</button>
+        </div>
+        <div id="keys"></div>
+      </div>
+      <div class="hint box" id="hint"><b>Tip:</b> Hover any control to learn what it does. Drag knobs up/down (Shift = fine), double-click to reset, right-click to assign an LFO or MIDI CC. Play with your computer keys A-W-S-E-D... (Z/X = octave).</div>
+    </div>
+    <div class="wood r"></div>
+  </div>
+</div>
+<div id="menu"></div>
+<div id="tip"></div>
+<div class="help" id="help"><div class="card">
+  <h2>Getting started with Virtual Neon</h2>
+  <p><b>Sound starts at the oscillators.</b> Each OSC makes a raw tone. Pick a wave: Saw is bright, Square is hollow, Triangle and Sine are soft. The digital waves (Formant, Vox, Bell...) morph when you turn <b>Shape</b>.</p>
+  <p><b>The filter sculpts it.</b> Lower <b>Cutoff</b> to make the sound darker; raise <b>Resonance</b> for that squelchy peak. <b>EG Int</b> lets the Filter EG open and close the filter on each note.</p>
+  <p><b>Envelopes shape time.</b> A-D-S-R = Attack (fade in), Decay (fall), Sustain (level while held), Release (fade out).</p>
+  <p><b>LFOs add motion.</b> Right-click almost any knob and choose "Modulate with LFO 1/2". The Mod Patch section shows every routing; turn the amount to taste.</p>
+  <p><b>Effects:</b> Mod FX adds Chorus, Ensemble, Flanger or Phaser; Delay adds echoes (Sync locks it to tempo); the Graphic EQ tilts the tone.</p>
+  <p><b>Arpeggiator:</b> switch Arp on, hold a chord. Click the 16 step buttons to turn steps on/off, like on the original hardware. Latch keeps it running.</p>
+  <p><b>MIDI:</b> pick your keyboard in the MIDI box (Chrome / Edge). Click <b>Learn</b>, click a knob, then move a knob on your controller. Program Change selects presets.</p>
+  <p><b>Keys:</b> A W S E D F T G Y H U J K O L P = notes, Z / X = octave, Space = panic.</p>
+</div></div>
+<div id="overlay"><div class="card">
+  <h1>Virtual Neon</h1>
+  <p>8-voice polyphonic virtual analog synth with 3 oscillators, 20 waveforms, 2 LFOs, a mod patch bay, chorus / ensemble / flanger / phaser, delay, graphic EQ and a step arpeggiator.</p>
+  <p>Browsers only allow sound after a click.</p>
+  <button class="btn tog on" id="startBtn">&#9211;&nbsp; Power On</button>
+</div></div>
+<!--PARAMS--><script src="params.js"></script>
+<!--PRESETS--><script src="presets.js"></script>
+<!--WORKLET--><script id="worklet-src" type="text/worklet" data-src="vn-worklet.js"></script>
+<!--WASM--><script>window.VN_WASM_URL = 'vn_engine.wasm';</script>
+<!--APP--><script src="app.js"></script>
+</body>
+</html>

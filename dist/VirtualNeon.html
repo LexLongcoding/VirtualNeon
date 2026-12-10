@@ -1,0 +1,1282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Virtual Neon - Polyphonic Virtual Analog Synth</title>
+<meta name="claude:search" content="A playable polyphonic virtual analog synthesizer in the browser, styled like a classic compact hardware synth with woodgrain side panels and neon-lit knobs. Play it with the on-screen keyboard, computer keys or a MIDI controller; shape sound with three oscillators, a filter, envelopes, two LFOs, modulation effects, delay, a graphic EQ and a step arpeggiator. Includes an oscilloscope, spectrum display and presets.">
+<style>
+:root{
+  --c-osc:#22e8ff; --c-mix:#7dffea; --c-flt:#ff2bd6; --c-env:#ffb02e; --c-amp:#ffd84a; --c-lfo:#3dff8b; --c-lfo2:#c86bff;
+  --c-mod:#ff7a3d; --c-fx:#9a6bff; --c-dly:#4d8bff; --c-eq:#2bd9ff; --c-arp:#ff3b7b;
+  --panel:#141419; --panel2:#1b1b22; --line:rgba(255,255,255,.08); --text:#e9e9f2; --dim:#8b8b9e;
+  --font: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#050507;color:var(--text);font-family:var(--font);overflow-x:hidden;user-select:none;-webkit-user-select:none}
+body{background:radial-gradient(ellipse at 50% -10%,#1d1430 0%,#07070b 55%,#030304 100%)}
+#stage{width:1640px;transform-origin:0 0;position:relative;margin:0 auto}
+.synth{display:flex;margin:14px 10px;border-radius:10px;box-shadow:0 30px 80px rgba(0,0,0,.8),0 0 0 1px #000}
+.wood{width:56px;flex:none;position:relative;
+  background-color:#7a3f1c;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='1000'%3E%3Cfilter id='g' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.55 0.006' numOctaves='3' seed='11'/%3E%3CfeColorMatrix values='0 0 0 0 0.13 0 0 0 0 0.05 0 0 0 0 0.01 3.2 0 0 0 -1.35'/%3E%3C/filter%3E%3Crect width='160' height='1000' filter='url(%23g)'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='1000'%3E%3Cfilter id='f' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.09 0.0025' numOctaves='2' seed='5'/%3E%3CfeColorMatrix values='0 0 0 0 0.98 0 0 0 0 0.72 0 0 0 0 0.45 2.4 0 0 0 -1.15'/%3E%3C/filter%3E%3Crect width='160' height='1000' filter='url(%23f)'/%3E%3C/svg%3E"),
+    linear-gradient(90deg,#3a1a09 0%,#8a4a24 18%,#b06a35 45%,#8b4a22 75%,#3a1906 100%);
+  background-size:160px 1000px,160px 1000px,100% 100%;
+}
+.wood.l{border-radius:10px 0 0 10px;box-shadow:inset -3px 0 6px rgba(0,0,0,.6),inset 2px 0 2px rgba(255,220,180,.18)}
+.wood.r{border-radius:0 10px 10px 0;box-shadow:inset 3px 0 6px rgba(0,0,0,.6),inset -2px 0 2px rgba(255,220,180,.12)}
+.wood::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(180deg,rgba(255,255,255,.07),transparent 20%,transparent 80%,rgba(0,0,0,.35))}
+.panel{flex:1;padding:10px 14px 14px;position:relative;
+  background:
+    repeating-linear-gradient(90deg,rgba(255,255,255,.012) 0 1px,transparent 1px 3px),
+    linear-gradient(180deg,#1d1d25 0%,#121217 30%,#0f0f13 100%);
+  border-top:1px solid #33333e;border-bottom:1px solid #000}
+
+/* ---------- top bar */
+.top{display:flex;align-items:center;gap:14px;height:86px;padding:0 4px 8px;border-bottom:1px solid var(--line);margin-bottom:8px}
+.logo{width:250px;flex:none;line-height:1}
+.logo .n{font-family:"Brush Script MT","Segoe Script","Lucida Handwriting",cursive;font-size:44px;color:#fff;letter-spacing:1px;
+  text-shadow:0 0 4px #fff,0 0 10px var(--c-flt),0 0 22px var(--c-flt),0 0 40px #ff2bd6aa;animation:flick 9s infinite}
+.logo .s{font-size:9.5px;letter-spacing:3.2px;color:var(--dim);margin-top:4px;text-transform:uppercase}
+@keyframes flick{0%,92%,100%{opacity:1}93%{opacity:.75}94%{opacity:1}96%{opacity:.85}}
+.box{background:#0a0a0e;border:1px solid #2a2a35;border-radius:6px;box-shadow:inset 0 2px 8px rgba(0,0,0,.8)}
+.presets{display:flex;flex-direction:column;gap:5px;width:330px;flex:none}
+.presets .row{display:flex;gap:5px;align-items:center}
+.lcdtxt{font-family:Consolas,"Courier New",monospace;color:#9effe9;text-shadow:0 0 6px #22e8ff99}
+select.lcd{appearance:none;-webkit-appearance:none;background:#071012;color:#9effe9;border:1px solid #1d3a3f;border-radius:4px;
+  font-family:Consolas,"Courier New",monospace;font-size:11.5px;padding:3px 18px 3px 6px;text-shadow:0 0 6px #22e8ff88;cursor:pointer;outline:none;
+  background-image:linear-gradient(45deg,transparent 50%,#4fe 50%),linear-gradient(135deg,#4fe 50%,transparent 50%);
+  background-position:calc(100% - 9px) 52%,calc(100% - 5px) 52%;background-size:4px 4px;background-repeat:no-repeat;box-shadow:inset 0 0 8px rgba(0,255,240,.07)}
+select.lcd:hover{border-color:#2bd9ff88}
+select.lcd option,select.lcd optgroup{background:#0b1416;color:#bff}
+#presetSel{flex:1;font-size:14px;padding:5px 22px 5px 8px}
+.btn{background:linear-gradient(180deg,#2c2c36,#1b1b22);border:1px solid #3a3a48;border-bottom-color:#111;color:#cfd0dc;border-radius:5px;
+  font-size:10px;letter-spacing:.8px;text-transform:uppercase;padding:5px 9px;cursor:pointer;font-family:var(--font);white-space:nowrap}
+.btn:hover{border-color:#5a5a70;color:#fff}
+.btn:active{transform:translateY(1px)}
+.btn.sq{width:26px;padding:5px 0;text-align:center}
+.tog{position:relative;padding-left:20px}
+.tog::before{content:"";position:absolute;left:7px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:#3a1d24;box-shadow:inset 0 1px 1px #000}
+.tog.on{color:#fff;border-color:color-mix(in srgb,var(--c,#ff3b7b) 70%,#000);box-shadow:0 0 10px color-mix(in srgb,var(--c,#ff3b7b) 45%,transparent),inset 0 0 8px color-mix(in srgb,var(--c,#ff3b7b) 25%,transparent)}
+.tog.on::before{background:var(--c,#ff3b7b);box-shadow:0 0 6px var(--c,#ff3b7b),0 0 12px var(--c,#ff3b7b)}
+#scope{width:330px;height:70px;display:block}
+.scopewrap{position:relative}
+.scopewrap span{position:absolute;left:7px;top:4px;font-size:8.5px;letter-spacing:2px;color:#3dff8b88}
+.status{display:flex;flex-direction:column;gap:6px;font-size:9.5px;color:var(--dim);letter-spacing:1px;text-transform:uppercase}
+.leds{display:flex;gap:4px;align-items:center}
+.led{width:8px;height:8px;border-radius:50%;background:#1b2a24;box-shadow:inset 0 1px 1px #000}
+.led.on{background:#3dff8b;box-shadow:0 0 6px #3dff8b,0 0 12px #3dff8b88}
+.led.midi.on{background:#ff3b7b;box-shadow:0 0 6px #ff3b7b,0 0 12px #ff3b7b}
+#power{font-size:12px;padding:9px 14px;--c:#3dff8b}
+.spacer{flex:1}
+
+/* ---------- sections */
+.rowS{display:flex;gap:8px;margin-bottom:8px;align-items:stretch}
+.sec{position:relative;background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.01));border:1px solid var(--line);
+  border-radius:8px;padding:22px 10px 8px;--c:var(--c-osc)}
+.sec>h3{position:absolute;top:0;left:10px;right:10px;margin:0;height:18px;font-size:10px;font-weight:700;letter-spacing:2.6px;color:#fff;
+  text-transform:uppercase;display:flex;align-items:center;gap:8px}
+.sec>h3::before{content:"";width:16px;height:3px;border-radius:2px;background:var(--c);box-shadow:0 0 6px var(--c),0 0 14px var(--c)}
+.sec>h3::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 45%,transparent),transparent)}
+.sec>h3 .extra{order:3;display:flex;gap:4px}
+.ctl{display:flex;gap:6px;align-items:flex-end;flex-wrap:wrap}
+.cell{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:48px}
+.cell label{font-size:9px;letter-spacing:.9px;text-transform:uppercase;color:#b8b8c8;white-space:nowrap}
+.cell .val{font-size:9px;color:var(--dim);font-family:Consolas,monospace;height:11px;white-space:nowrap}
+
+/* knob */
+.knob{position:relative;width:44px;height:44px;cursor:ns-resize;touch-action:none}
+.knob.big{width:62px;height:62px}
+.knob.sm{width:34px;height:34px}
+.knob .ring,.knob .mring{position:absolute;inset:0;border-radius:50%;
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px))}
+.knob .ring{filter:drop-shadow(0 0 3px var(--c))}
+.knob .mring{inset:-5px;-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2.5px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 2.5px),#000 calc(100% - 2px));opacity:.95}
+.knob .cap{position:absolute;inset:7px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#4a4a56 0%,#24242c 45%,#141418 100%);
+  box-shadow:0 3px 6px rgba(0,0,0,.7),inset 0 1px 1px rgba(255,255,255,.18),0 0 0 1px #000}
+.knob .cap i{position:absolute;left:50%;top:3px;width:2px;height:32%;margin-left:-1px;border-radius:1px;background:#fff;box-shadow:0 0 4px var(--c),0 0 8px var(--c)}
+.knob.big .cap{inset:9px}
+.knob:hover .cap{box-shadow:0 3px 6px rgba(0,0,0,.7),inset 0 1px 1px rgba(255,255,255,.25),0 0 0 1px #000,0 0 14px color-mix(in srgb,var(--c) 40%,transparent)}
+.knob.learn{outline:2px dashed #ff3b7b;outline-offset:5px;border-radius:50%;animation:pulse 1s infinite}
+@keyframes pulse{50%{outline-color:transparent}}
+.learnmode .knob{outline:1px dotted #ff3b7b77;outline-offset:5px;border-radius:50%}
+
+/* osc wave preview */
+.wavebox{display:flex;flex-direction:column;gap:4px;width:116px}
+.wavebox canvas{width:116px;height:44px;display:block}
+.wavebox select{width:116px}
+
+/* adsr */
+.envcv{width:100%;height:34px;display:block;margin-bottom:5px}
+
+/* mod patch */
+.patch{display:grid;grid-template-columns:14px 100px 16px 112px 120px;gap:3px 5px;align-items:center;font-size:10px}
+.patch .num{color:var(--dim);font-family:Consolas,monospace;font-size:10px}
+.patch .arrow{color:var(--c-mod);text-shadow:0 0 6px var(--c-mod);text-align:center}
+.patch select{width:100%;font-size:10.5px;padding:2px 16px 2px 5px}
+.hslider{position:relative;height:16px;cursor:ew-resize;touch-action:none}
+.hslider .tr{position:absolute;left:0;right:0;top:7px;height:2px;background:#2a2a35;border-radius:1px}
+.hslider .fill{position:absolute;top:6px;height:4px;background:var(--c);border-radius:2px;box-shadow:0 0 6px var(--c)}
+.hslider .th{position:absolute;top:2px;width:6px;height:12px;margin-left:-3px;background:#ddd;border-radius:2px;box-shadow:0 0 5px var(--c)}
+.hslider .tx{position:absolute;right:-1px;top:-11px;font-size:8.5px;color:var(--dim);font-family:Consolas,monospace}
+
+/* eq */
+.eqwrap{display:flex;gap:8px;align-items:stretch}
+#eqcv{width:210px;height:118px;display:block}
+.vsl{display:flex;flex-direction:column;align-items:center;gap:3px}
+.vslider{position:relative;width:18px;height:96px;cursor:ns-resize;touch-action:none}
+.vslider .tr{position:absolute;top:0;bottom:0;left:8px;width:2px;background:#2a2a35}
+.vslider .zero{position:absolute;left:3px;right:3px;top:50%;height:1px;background:#555}
+.vslider .fill{position:absolute;left:7px;width:4px;background:var(--c);box-shadow:0 0 6px var(--c);border-radius:2px}
+.vslider .th{position:absolute;left:1px;width:16px;height:7px;margin-top:-3.5px;background:linear-gradient(#eee,#999);border-radius:2px;box-shadow:0 0 6px var(--c)}
+.vsl label{font-size:8.5px;color:#aaa}
+
+/* arp */
+.steps{display:flex;gap:4px;align-items:flex-end;padding:0 4px}
+.step.beat{margin-left:8px}
+.step{display:flex;flex-direction:column;align-items:center;gap:4px}
+.step b{display:block;width:34px;height:30px;border-radius:5px;cursor:pointer;background:linear-gradient(180deg,#2a2a33,#18181e);border:1px solid #3a3a46;
+  border-bottom-color:#0b0b0e;position:relative;transition:box-shadow .08s}
+.step b::after{content:"";position:absolute;left:6px;right:6px;top:6px;height:4px;border-radius:2px;background:#2b1820}
+.step.on b{border-color:#ff3b7b99;box-shadow:0 0 10px #ff3b7b66,inset 0 0 10px #ff3b7b33}
+.step.on b::after{background:#ff3b7b;box-shadow:0 0 6px #ff3b7b,0 0 12px #ff3b7b}
+.step.cur b{box-shadow:0 0 18px #fff8,inset 0 0 14px #ff3b7b88;border-color:#fff}
+.step.cur b::after{background:#fff;box-shadow:0 0 8px #fff,0 0 16px #ff3b7b}
+.step.dis{opacity:.32}
+.step span{font-size:9px;color:var(--dim);font-family:Consolas,monospace}
+
+/* keyboard */
+.kbrow{display:flex;gap:12px;align-items:stretch;margin-top:2px}
+.wheels{display:flex;gap:10px;padding:8px 12px;align-items:center}
+.wheel{width:26px;height:118px;border-radius:6px;background:linear-gradient(90deg,#0b0b0d,#24242b 50%,#0b0b0d);border:1px solid #333;position:relative;cursor:ns-resize;touch-action:none;overflow:hidden}
+.wheel .w{position:absolute;left:2px;right:2px;height:22px;margin-top:-11px;border-radius:4px;background:repeating-linear-gradient(180deg,#555 0 2px,#2a2a30 2px 5px);
+  box-shadow:0 0 8px var(--c),inset 0 0 3px #000}
+.wheels label{display:block;text-align:center;font-size:8.5px;color:var(--dim);letter-spacing:1px;margin-top:4px}
+#keys{position:relative;height:132px;flex:1;border-radius:0 0 6px 6px;overflow:hidden;background:#000;border-top:3px solid #b8143f;box-shadow:0 -2px 12px #ff2b6b66}
+#keys .wk{position:absolute;top:0;height:100%;background:linear-gradient(180deg,#d9d9df,#fafafa 70%,#e3e3ea);border:1px solid #888;border-top:none;border-radius:0 0 5px 5px;cursor:pointer}
+#keys .bk{position:absolute;top:0;height:60%;z-index:2;background:linear-gradient(180deg,#0a0a0c,#26262c 85%,#111);border-radius:0 0 4px 4px;border:1px solid #000;cursor:pointer;box-shadow:0 3px 4px rgba(0,0,0,.5)}
+#keys .wk.down{background:linear-gradient(180deg,#9ff,#e8ffff);box-shadow:inset 0 0 18px #22e8ff,0 0 14px #22e8ff}
+#keys .bk.down{background:linear-gradient(180deg,#027,#0bd);box-shadow:0 0 14px #22e8ff}
+#keys .wk span{position:absolute;bottom:5px;left:0;right:0;text-align:center;font-size:8.5px;color:#888}
+.kbside{display:flex;flex-direction:column;gap:6px;justify-content:center;font-size:9px;color:var(--dim);letter-spacing:1px;text-transform:uppercase;align-items:center;width:84px}
+
+/* hint bar + overlays */
+.hint{height:24px;margin-top:8px;display:flex;align-items:center;gap:10px;font-size:11px;color:#aab;padding:0 10px}
+.hint b{color:#fff;font-weight:600}
+.hint .k{color:#22e8ff}
+#menu{position:fixed;z-index:50;background:#111118;border:1px solid #333;border-radius:6px;padding:4px 0;min-width:190px;box-shadow:0 10px 30px #000c;display:none;font-size:12px}
+#menu div{padding:6px 14px;cursor:pointer;color:#ddd}
+#menu div:hover{background:#ff2bd633;color:#fff}
+#menu .sep{height:1px;background:#333;margin:4px 0;padding:0}
+#menu .hd{color:#777;font-size:10px;letter-spacing:1px;text-transform:uppercase;cursor:default}
+#menu .hd:hover{background:none;color:#777}
+#tip{position:fixed;z-index:60;pointer-events:none;background:#000d;border:1px solid #22e8ff66;color:#bff;font-family:Consolas,monospace;font-size:11px;padding:3px 7px;border-radius:4px;display:none;box-shadow:0 0 10px #22e8ff44}
+#overlay{position:fixed;inset:0;z-index:40;background:rgba(3,3,6,.72);display:flex;align-items:center;justify-content:center;backdrop-filter:blur(3px)}
+#overlay .card{background:#121218;border:1px solid #333;border-radius:12px;padding:30px 38px;text-align:center;max-width:520px;box-shadow:0 0 60px #ff2bd633}
+#overlay h1{margin:0 0 8px;font-family:"Brush Script MT","Segoe Script",cursive;font-weight:400;font-size:52px;text-shadow:0 0 10px #ff2bd6,0 0 30px #ff2bd6}
+#overlay p{color:#aab;font-size:13px;line-height:1.55}
+#overlay .btn{font-size:14px;padding:12px 26px;margin-top:10px;--c:#3dff8b}
+.help{display:none;position:fixed;inset:0;z-index:45;background:rgba(3,3,6,.8);align-items:center;justify-content:center}
+.help.show{display:flex}
+.help .card{background:#121218;border:1px solid #333;border-radius:12px;padding:24px 30px;max-width:720px;font-size:13px;line-height:1.6;color:#ccd;columns:2;column-gap:30px}
+.help h2{column-span:all;margin:0 0 10px;color:#fff}
+.help b{color:#22e8ff}
+input[type=file]{display:none}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="synth">
+    <div class="wood l"></div>
+    <div class="panel" id="panel">
+      <div class="top">
+        <div class="logo"><div class="n">Virtual Neon</div><div class="s">Polyphonic Virtual Analog Synthesizer</div></div>
+        <div class="presets">
+          <div class="row">
+            <button class="btn sq" id="prevP" title="Previous preset">&#9664;</button>
+            <select class="lcd" id="presetSel"></select>
+            <button class="btn sq" id="nextP" title="Next preset">&#9654;</button>
+          </div>
+          <div class="row">
+            <button class="btn" id="saveP">Save</button>
+            <button class="btn" id="exportP">Export</button>
+            <button class="btn" id="importP">Import</button>
+            <button class="btn" id="randP" title="Generate a random but musical patch">Randomize Patch</button>
+            <input type="file" id="importFile" accept=".json,.vnpreset">
+          </div>
+        </div>
+        <div class="scopewrap box"><canvas id="scope" width="660" height="140"></canvas><span>SCOPE</span></div>
+        <div class="status">
+          <div class="leds">VOICES&nbsp;<span id="vleds"></span></div>
+          <div class="leds">MIDI&nbsp;<span class="led midi" id="midiLed"></span>&nbsp;<select class="lcd" id="midiIn" style="width:150px"><option>No MIDI</option></select></div>
+          <div class="leds">CH&nbsp;<select class="lcd" id="midiCh" style="width:64px"></select>
+            <button class="btn tog" id="learnBtn" style="--c:#ff3b7b">Learn</button>
+            <button class="btn" id="panicBtn" title="All notes off">Panic</button>
+            <button class="btn" id="helpBtn">?</button></div>
+        </div>
+        <div class="spacer"></div>
+        <div class="cell" id="masterCell"></div>
+        <button class="btn tog" id="power">Power</button>
+      </div>
+      <div id="sections"></div>
+      <div class="kbrow">
+        <div class="wheels box">
+          <div><div class="wheel" id="pbWheel" style="--c:#22e8ff"><div class="w"></div></div><label>PITCH</label></div>
+          <div><div class="wheel" id="modWheel" style="--c:#ff2bd6"><div class="w"></div></div><label>MOD</label></div>
+        </div>
+        <div class="kbside box">
+          <span>Octave</span>
+          <div class="row" style="display:flex;gap:4px"><button class="btn sq" id="octDn">&minus;</button><button class="btn sq" id="octUp">+</button></div>
+          <span class="lcdtxt" id="octTxt" style="font-size:12px">C3</span>
+          <button class="btn tog" id="holdBtn" style="--c:#22e8ff">Hold</button>
+        </div>
+        <div id="keys"></div>
+      </div>
+      <div class="hint box" id="hint"><b>Tip:</b> Hover any control to learn what it does. Drag knobs up/down (Shift = fine), double-click to reset, right-click to assign an LFO or MIDI CC. Play with your computer keys A-W-S-E-D... (Z/X = octave).</div>
+    </div>
+    <div class="wood r"></div>
+  </div>
+</div>
+<div id="menu"></div>
+<div id="tip"></div>
+<div class="help" id="help"><div class="card">
+  <h2>Getting started with Virtual Neon</h2>
+  <p><b>Sound starts at the oscillators.</b> Each OSC makes a raw tone. Pick a wave: Saw is bright, Square is hollow, Triangle and Sine are soft. The digital waves (Formant, Vox, Bell...) morph when you turn <b>Shape</b>.</p>
+  <p><b>The filter sculpts it.</b> Lower <b>Cutoff</b> to make the sound darker; raise <b>Resonance</b> for that squelchy peak. <b>EG Int</b> lets the Filter EG open and close the filter on each note.</p>
+  <p><b>Envelopes shape time.</b> A-D-S-R = Attack (fade in), Decay (fall), Sustain (level while held), Release (fade out).</p>
+  <p><b>LFOs add motion.</b> Right-click almost any knob and choose "Modulate with LFO 1/2". The Mod Patch section shows every routing; turn the amount to taste.</p>
+  <p><b>Effects:</b> Mod FX adds Chorus, Ensemble, Flanger or Phaser; Delay adds echoes (Sync locks it to tempo); the Graphic EQ tilts the tone.</p>
+  <p><b>Arpeggiator:</b> switch Arp on, hold a chord. Click the 16 step buttons to turn steps on/off, like on the original hardware. Latch keeps it running.</p>
+  <p><b>MIDI:</b> pick your keyboard in the MIDI box (Chrome / Edge). Click <b>Learn</b>, click a knob, then move a knob on your controller. Program Change selects presets.</p>
+  <p><b>Keys:</b> A W S E D F T G Y H U J K O L P = notes, Z / X = octave, Space = panic.</p>
+</div></div>
+<div id="overlay"><div class="card">
+  <h1>Virtual Neon</h1>
+  <p>8-voice polyphonic virtual analog synth with 3 oscillators, 20 waveforms, 2 LFOs, a mod patch bay, chorus / ensemble / flanger / phaser, delay, graphic EQ and a step arpeggiator.</p>
+  <p>Browsers only allow sound after a click.</p>
+  <button class="btn tog on" id="startBtn">&#9211;&nbsp; Power On</button>
+</div></div>
+<script>
+// generated by tools/gen_params.py from engine/vn_params.h - do not edit
+window.VN_PARAMS = [{"index":0,"id":"osc1_wave","name":"Osc1 Wave","min":0.0,"max":19.0,"def":0.0,"kind":1},{"index":1,"id":"osc1_oct","name":"Osc1 Octave","min":-2.0,"max":2.0,"def":0.0,"kind":1},{"index":2,"id":"osc1_semi","name":"Osc1 Semi","min":-12.0,"max":12.0,"def":0.0,"kind":1},{"index":3,"id":"osc1_fine","name":"Osc1 Fine","min":-50.0,"max":50.0,"def":0.0,"kind":0},{"index":4,"id":"osc1_shape","name":"Osc1 Shape","min":0.0,"max":1.0,"def":0.0,"kind":0},{"index":5,"id":"osc1_level","name":"Osc1 Level","min":0.0,"max":1.0,"def":0.8,"kind":0},{"index":6,"id":"osc2_wave","name":"Osc2 Wave","min":0.0,"max":19.0,"def":0.0,"kind":1},{"index":7,"id":"osc2_oct","name":"Osc2 Octave","min":-2.0,"max":2.0,"def":0.0,"kind":1},{"index":8,"id":"osc2_semi","name":"Osc2 Semi","min":-12.0,"max":12.0,"def":0.0,"kind":1},{"index":9,"id":"osc2_fine","name":"Osc2 Fine","min":-50.0,"max":50.0,"def":8.0,"kind":0},{"index":10,"id":"osc2_shape","name":"Osc2 Shape","min":0.0,"max":1.0,"def":0.0,"kind":0},{"index":11,"id":"osc2_level","name":"Osc2 Level","min":0.0,"max":1.0,"def":0.6,"kind":0},{"index":12,"id":"osc2_mod","name":"Osc2 Mod","min":0.0,"max":2.0,"def":0.0,"kind":1},{"index":13,"id":"osc3_wave","name":"Osc3 Wave","min":0.0,"max":19.0,"def":1.0,"kind":1},{"index":14,"id":"osc3_oct","name":"Osc3 Octave","min":-2.0,"max":2.0,"def":-1.0,"kind":1},{"index":15,"id":"osc3_semi","name":"Osc3 Semi","min":-12.0,"max":12.0,"def":0.0,"kind":1},{"index":16,"id":"osc3_fine","name":"Osc3 Fine","min":-50.0,"max":50.0,"def":0.0,"kind":0},{"index":17,"id":"osc3_shape","name":"Osc3 Shape","min":0.0,"max":1.0,"def":0.0,"kind":0},{"index":18,"id":"osc3_level","name":"Osc3 Level","min":0.0,"max":1.0,"def":0.0,"kind":0},{"index":19,"id":"osc3_mod","name":"Osc3 Mod","min":0.0,"max":2.0,"def":0.0,"kind":1},{"index":20,"id":"noise","name":"Noise Level","min":0.0,"max":1.0,"def":0.0,"kind":0},{"index":21,"id":"glide","name":"Glide","min":0.0,"max":1.0,"def":0.0,"kind":0},{"index":22,"id":"voice_mode","name":"Voice Mode","min":0.0,"max":2.0,"def":0.0,"kind":1},{"index":23,"id":"bend_range","name":"Bend Range","min":0.0,"max":12.0,"def":2.0,"kind":1},{"index":24,"id":"flt_type","name":"Filter Type","min":0.0,"max":3.0,"def":0.0,"kind":1},{"index":25,"id":"flt_cutoff","name":"Cutoff","min":0.0,"max":1.0,"def":0.62,"kind":0},{"index":26,"id":"flt_reso","name":"Resonance","min":0.0,"max":1.0,"def":0.25,"kind":0},{"index":27,"id":"flt_env","name":"Filter EG Int","min":-1.0,"max":1.0,"def":0.3,"kind":0},{"index":28,"id":"flt_key","name":"Key Track","min":0.0,"max":1.0,"def":0.5,"kind":0},{"index":29,"id":"flt_drive","name":"Drive","min":0.0,"max":1.0,"def":0.0,"kind":0},{"index":30,"id":"feg_a","name":"Filter Attack","min":0.0,"max":1.0,"def":0.05,"kind":0},{"index":31,"id":"feg_d","name":"Filter Decay","min":0.0,"max":1.0,"def":0.6,"kind":0},{"index":32,"id":"feg_s","name":"Filter Sustain","min":0.0,"max":1.0,"def":0.3,"kind":0},{"index":33,"id":"feg_r","name":"Filter Release","min":0.0,"max":1.0,"def":0.55,"kind":0},{"index":34,"id":"aeg_a","name":"Amp Attack","min":0.0,"max":1.0,"def":0.02,"kind":0},{"index":35,"id":"aeg_d","name":"Amp Decay","min":0.0,"max":1.0,"def":0.6,"kind":0},{"index":36,"id":"aeg_s","name":"Amp Sustain","min":0.0,"max":1.0,"def":0.8,"kind":0},{"index":37,"id":"aeg_r","name":"Amp Release","min":0.0,"max":1.0,"def":0.55,"kind":0},{"index":38,"id":"amp_level","name":"Amp Level","min":0.0,"max":1.0,"def":0.8,"kind":0},{"index":39,"id":"amp_vel","name":"Velocity Sens","min":0.0,"max":1.0,"def":0.5,"kind":0},{"index":40,"id":"amp_pan","name":"Pan","min":-1.0,"max":1.0,"def":0.0,"kind":0},{"index":41,"id":"lfo1_wave","name":"LFO1 Wave","min":0.0,"max":4.0,"def":0.0,"kind":1},{"index":42,"id":"lfo1_rate","name":"LFO1 Rate","min":0.0,"max":1.0,"def":0.55,"kind":0},{"index":43,"id":"lfo1_key","name":"LFO1 Key Sync","min":0.0,"max":1.0,"def":0.0,"kind":2},{"index":44,"id":"lfo1_tsync","name":"LFO1 Tempo Sync","min":0.0,"max":1.0,"def":0.0,"kind":2},{"index":45,"id":"lfo1_div","name":"LFO1 Division","min":0.0,"max":8.0,"def":3.0,"kind":1},{"index":46,"id":"lfo2_wave","name":"LFO2 Wave","min":0.0,"max":4.0,"def":4.0,"kind":1},{"index":47,"id":"lfo2_rate","name":"LFO2 Rate","min":0.0,"max":1.0,"def":0.4,"kind":0},{"index":48,"id":"lfo2_key","name":"LFO2 Key Sync","min":0.0,"max":1.0,"def":0.0,"kind":2},{"index":49,"id":"lfo2_tsync","name":"LFO2 Tempo Sync","min":0.0,"max":1.0,"def":0.0,"kind":2},{"index":50,"id":"lfo2_div","name":"LFO2 Division","min":0.0,"max":8.0,"def":2.0,"kind":1},{"index":51,"id":"p1_src","name":"Patch1 Source","min":0.0,"max":7.0,"def":1.0,"kind":1},{"index":52,"id":"p1_dst","name":"Patch1 Dest","min":0.0,"max":16.0,"def":1.0,"kind":1},{"index":53,"id":"p1_amt","name":"Patch1 Amount","min":-1.0,"max":1.0,"def":0.0,"kind":0},{"index":54,"id":"p2_src","name":"Patch2 Source","min":0.0,"max":7.0,"def":2.0,"kind":1},{"index":55,"id":"p2_dst","name":"Patch2 Dest","min":0.0,"max":16.0,"def":9.0,"kind":1},{"index":56,"id":"p2_amt","name":"Patch2 Amount","min":-1.0,"max":1.0,"def":0.0,"kind":0},{"index":57,"id":"p3_src","name":"Patch3 Source","min":0.0,"max":7.0,"def":5.0,"kind":1},{"index":58,"id":"p3_dst","name":"Patch3 Dest","min":0.0,"max":16.0,"def":9.0,"kind":1},{"index":59,"id":"p3_amt","name":"Patch3 Amount","min":-1.0,"max":1.0,"def":0.15,"kind":0},{"index":60,"id":"p4_src","name":"Patch4 Source","min":0.0,"max":7.0,"def":6.0,"kind":1},{"index":61,"id":"p4_dst","name":"Patch4 Dest","min":0.0,"max":16.0,"def":9.0,"kind":1},{"index":62,"id":"p4_amt","name":"Patch4 Amount","min":-1.0,"max":1.0,"def":0.0,"kind":0},{"index":63,"id":"p5_src","name":"Patch5 Source","min":0.0,"max":7.0,"def":0.0,"kind":1},{"index":64,"id":"p5_dst","name":"Patch5 Dest","min":0.0,"max":16.0,"def":0.0,"kind":1},{"index":65,"id":"p5_amt","name":"Patch5 Amount","min":-1.0,"max":1.0,"def":0.0,"kind":0},{"index":66,"id":"p6_src","name":"Patch6 Source","min":0.0,"max":7.0,"def":0.0,"kind":1},{"index":67,"id":"p6_dst","name":"Patch6 Dest","min":0.0,"max":16.0,"def":0.0,"kind":1},{"index":68,"id":"p6_amt","name":"Patch6 Amount","min":-1.0,"max":1.0,"def":0.0,"kind":0},{"index":69,"id":"mfx_on","name":"Mod FX On","min":0.0,"max":1.0,"def":1.0,"kind":2},{"index":70,"id":"mfx_type","name":"Mod FX Type","min":0.0,"max":3.0,"def":0.0,"kind":1},{"index":71,"id":"mfx_rate","name":"Mod FX Speed","min":0.0,"max":1.0,"def":0.3,"kind":0},{"index":72,"id":"mfx_depth","name":"Mod FX Depth","min":0.0,"max":1.0,"def":0.5,"kind":0},{"index":73,"id":"mfx_fb","name":"Mod FX Feedback","min":0.0,"max":1.0,"def":0.4,"kind":0},{"index":74,"id":"mfx_mix","name":"Mod FX Mix","min":0.0,"max":1.0,"def":0.4,"kind":0},{"index":75,"id":"dly_on","name":"Delay On","min":0.0,"max":1.0,"def":1.0,"kind":2},{"index":76,"id":"dly_type","name":"Delay Type","min":0.0,"max":1.0,"def":1.0,"kind":1},{"index":77,"id":"dly_time","name":"Delay Time","min":0.0,"max":1.0,"def":0.55,"kind":0},{"index":78,"id":"dly_sync","name":"Delay Sync","min":0.0,"max":1.0,"def":1.0,"kind":2},{"index":79,"id":"dly_div","name":"Delay Division","min":0.0,"max":8.0,"def":7.0,"kind":1},{"index":80,"id":"dly_fb","name":"Delay Feedback","min":0.0,"max":1.0,"def":0.35,"kind":0},{"index":81,"id":"dly_mix","name":"Delay Mix","min":0.0,"max":1.0,"def":0.2,"kind":0},{"index":82,"id":"eq_on","name":"EQ On","min":0.0,"max":1.0,"def":1.0,"kind":2},{"index":83,"id":"eq1","name":"EQ 63Hz","min":-12.0,"max":12.0,"def":0.0,"kind":0},{"index":84,"id":"eq2","name":"EQ 160Hz","min":-12.0,"max":12.0,"def":0.0,"kind":0},{"index":85,"id":"eq3","name":"EQ 400Hz","min":-12.0,"max":12.0,"def":0.0,"kind":0},{"index":86,"id":"eq4","name":"EQ 1kHz","min":-12.0,"max":12.0,"def":0.0,"kind":0},{"index":87,"id":"eq5","name":"EQ 2.5kHz","min":-12.0,"max":12.0,"def":0.0,"kind":0},{"index":88,"id":"eq6","name":"EQ 6.3kHz","min":-12.0,"max":12.0,"def":0.0,"kind":0},{"index":89,"id":"eq7","name":"EQ 16kHz","min":-12.0,"max":12.0,"def":0.0,"kind":0},{"index":90,"id":"master","name":"Master Volume","min":0.0,"max":1.0,"def":0.7,"kind":0},{"index":91,"id":"arp_on","name":"Arp On","min":0.0,"max":1.0,"def":0.0,"kind":2},{"index":92,"id":"arp_type","name":"Arp Type","min":0.0,"max":5.0,"def":0.0,"kind":1},{"index":93,"id":"arp_range","name":"Arp Range","min":1.0,"max":4.0,"def":1.0,"kind":1},{"index":94,"id":"arp_gate","name":"Arp Gate","min":0.0,"max":1.0,"def":0.5,"kind":0},{"index":95,"id":"arp_res","name":"Arp Resolution","min":0.0,"max":5.0,"def":1.0,"kind":1},{"index":96,"id":"arp_latch","name":"Arp Latch","min":0.0,"max":1.0,"def":0.0,"kind":2},{"index":97,"id":"arp_len","name":"Arp Last Step","min":1.0,"max":16.0,"def":16.0,"kind":1},{"index":98,"id":"arp_s1","name":"Arp Step 1","min":0.0,"max":1.0,"def":1.0,"kind":2},{"index":99,"id":"arp_s2","name":"Arp Step 2","min":0.0,"max":1.0,"def":1.0,"kind":2},{"index":100,"id":"arp_s3","name":"Arp Step 3","min":0.0,"max":1.0,"def":1.0,"kind":2},{"index":101,"id":"arp_s4","name":"Arp Step 4","min":0.0,"max":1.0,"def":1.0,"kind":2},{"index":102,"id":"arp_s5","name":"Arp Step 5","min":0.0,"max":1.0,"def":1.0,"kind":2},{"index":103,"id":"arp_s6","name":"Arp Step 6","min":0.0,"max":1.0,"def":1.0,"kind":2},{"index":104,"id":"arp_s7","name":"Arp Step 7","min":0.0,"max":1.0,"def":1.0,"kind":2},{"index":105,"id":"arp_s8","name":"Arp Step 8","min":0.0,"max":1.0,"def":1.0,"kind":2},{"index":106,"id":"arp_s9","name":"Arp Step 9","min":0.0,"max":1.0,"def":1.0,"kind":2},{"index":107,"id":"arp_s10","name":"Arp Step 10","min":0.0,"max":1.0,"def":1.0,"kind":2},{"index":108,"id":"arp_s11","name":"Arp Step 11","min":0.0,"max":1.0,"def":1.0,"kind":2},{"index":109,"id":"arp_s12","name":"Arp Step 12","min":0.0,"max":1.0,"def":1.0,"kind":2},{"index":110,"id":"arp_s13","name":"Arp Step 13","min":0.0,"max":1.0,"def":1.0,"kind":2},{"index":111,"id":"arp_s14","name":"Arp Step 14","min":0.0,"max":1.0,"def":1.0,"kind":2},{"index":112,"id":"arp_s15","name":"Arp Step 15","min":0.0,"max":1.0,"def":1.0,"kind":2},{"index":113,"id":"arp_s16","name":"Arp Step 16","min":0.0,"max":1.0,"def":1.0,"kind":2},{"index":114,"id":"tempo","name":"Tempo","min":20.0,"max":300.0,"def":120.0,"kind":0},{"index":115,"id":"host_sync","name":"Sync to Host","min":0.0,"max":1.0,"def":1.0,"kind":2}];
+</script>
+<script>
+// Virtual Neon factory presets. Each preset only lists what differs from the defaults.
+window.VN_PRESETS = [
+  { name: 'Init Neon', cat: 'Init', p: {} },
+  { name: 'Neon Lead', cat: 'Lead', p: { osc1_wave: 0, osc1_shape: .35, osc2_wave: 1, osc2_fine: 6, osc2_level: .5, voice_mode: 2, glide: .22,
+      flt_cutoff: .5, flt_reso: .35, flt_env: .45, feg_d: .55, feg_s: .4, aeg_s: .9, p1_src: 6, p1_dst: 1, p1_amt: .18, lfo1_rate: .62,
+      mfx_type: 0, mfx_mix: .3, dly_div: 3, dly_mix: .22, dly_fb: .3 } },
+  { name: 'Sync Screamer', cat: 'Lead', p: { osc1_wave: 0, osc2_wave: 0, osc2_mod: 2, osc2_semi: 7, osc2_fine: 0, osc1_level: .2, osc2_level: 1, voice_mode: 1,
+      flt_cutoff: .62, flt_reso: .2, flt_env: .2, p1_src: 3, p1_dst: 3, p1_amt: .55, feg_d: .68, feg_s: .1, mfx_type: 2, mfx_mix: .25, dly_div: 7 } },
+  { name: 'Warm Pad', cat: 'Pad', p: { osc1_shape: .7, osc2_wave: 0, osc2_shape: .5, osc2_fine: -12, osc2_oct: 1, osc2_level: .45, flt_cutoff: .45, flt_reso: .15,
+      flt_env: .2, feg_a: .6, feg_d: .7, aeg_a: .62, aeg_s: .9, aeg_r: .72, p2_amt: .12, lfo2_rate: .3, mfx_type: 1, mfx_mix: .6, dly_mix: .25, dly_fb: .45, dly_div: 2 } },
+  { name: 'Glass Keys', cat: 'Keys', p: { osc1_wave: 16, osc1_shape: .4, osc2_wave: 3, osc2_oct: 1, osc2_fine: 3, osc2_level: .35, flt_type: 1, flt_cutoff: .72, flt_env: .2,
+      aeg_d: .7, aeg_s: .35, aeg_r: .62, mfx_type: 0, mfx_mix: .45, dly_type: 1, dly_div: 7, dly_mix: .25 } },
+  { name: 'Analog Bass', cat: 'Bass', p: { osc1_wave: 0, osc2_wave: 1, osc2_oct: -1, osc2_fine: 0, osc2_level: .7, voice_mode: 1, flt_cutoff: .3, flt_reso: .32,
+      flt_env: .5, feg_d: .5, feg_s: 0, aeg_s: 1, aeg_r: .3, mfx_on: 0, dly_on: 0, amp_vel: .3 } },
+  { name: 'Acid Line', cat: 'Bass', p: { osc1_wave: 0, osc2_level: 0, voice_mode: 1, glide: .15, flt_cutoff: .28, flt_reso: .86, flt_env: .62, flt_drive: .45,
+      feg_d: .48, feg_s: 0, aeg_s: 1, aeg_r: .25, arp_on: 1, arp_type: 0, arp_range: 2, arp_res: 1, arp_gate: .45, arp_s3: 0, arp_s6: 0, mfx_on: 0, dly_type: 1, dly_div: 7, dly_mix: .18, arp_s11: 0, arp_s14: 0 } },
+  { name: 'Formant Choir', cat: 'Pad', p: { osc1_wave: 13, osc1_shape: .2, osc2_wave: 13, osc2_shape: .6, osc2_fine: 9, osc2_level: .7, flt_cutoff: .7, flt_env: 0,
+      aeg_a: .6, aeg_s: 1, aeg_r: .7, p1_src: 2, p1_dst: 5, p1_amt: .35, p2_src: 1, p2_dst: 6, p2_amt: -.3, lfo1_rate: .35, lfo2_rate: .28, p2_amt: -.3, mfx_type: 1, mfx_mix: .55, dly_mix: .3, dly_fb: .5 } },
+  { name: 'Bell Tower', cat: 'Keys', p: { osc1_wave: 7, osc1_shape: .5, osc2_wave: 3, osc2_semi: 7, osc2_oct: 1, osc2_level: .3, flt_cutoff: .8, flt_env: 0, aeg_a: 0,
+      aeg_d: .82, aeg_s: 0, aeg_r: .8, mfx_on: 0, dly_type: 1, dly_div: 6, dly_fb: .5, dly_mix: .32 } },
+  { name: 'Phaser Strings', cat: 'Pad', p: { osc1_shape: .85, osc2_wave: 0, osc2_shape: .6, osc2_fine: -9, osc2_level: .6, flt_type: 1, flt_cutoff: .58, flt_reso: .1,
+      flt_env: .1, aeg_a: .55, aeg_r: .66, mfx_type: 3, mfx_rate: .25, mfx_depth: .8, mfx_fb: .6, mfx_mix: .8, dly_mix: .15 } },
+  { name: 'Arp Sparkle', cat: 'Arp', p: { osc1_wave: 1, osc1_shape: .3, osc2_wave: 3, osc2_oct: 1, osc2_level: .4, flt_cutoff: .55, flt_reso: .3, flt_env: .4,
+      feg_d: .45, feg_s: 0, aeg_d: .5, aeg_s: 0, aeg_r: .45, arp_on: 1, arp_type: 2, arp_range: 3, arp_res: 1, arp_gate: .6, dly_type: 1, dly_div: 7, dly_fb: .45, dly_mix: .3 } },
+  { name: 'Digital Grit', cat: 'Lead', p: { osc1_wave: 15, osc1_shape: .5, osc2_wave: 14, osc2_level: .4, flt_cutoff: .6, flt_reso: .3, flt_drive: .3,
+      p1_src: 1, p1_dst: 5, p1_amt: .45, lfo1_wave: 3, lfo1_tsync: 1, lfo1_div: 4, mfx_type: 2, mfx_mix: .3 } },
+  { name: 'PWM Brass', cat: 'Brass', p: { osc1_wave: 1, osc1_shape: .3, osc2_wave: 1, osc2_shape: .5, osc2_fine: 10, osc2_level: .7, flt_cutoff: .38, flt_reso: .1,
+      flt_env: .55, feg_a: .42, feg_d: .6, feg_s: .55, aeg_a: .35, aeg_s: .9, p1_src: 1, p1_dst: 5, p1_amt: .3, p2_src: 2, p2_dst: 6, p2_amt: .3, lfo1_rate: .42, lfo2_rate: .37, mfx_type: 1, mfx_mix: .35 } },
+  { name: 'Drawbar Organ', cat: 'Keys', p: { osc1_wave: 6, osc1_shape: .86, osc2_level: 0, flt_cutoff: .9, flt_env: 0, aeg_a: .05, aeg_d: .3, aeg_s: 1, aeg_r: .3,
+      mfx_type: 0, mfx_rate: .55, mfx_depth: .7, mfx_mix: .5, dly_on: 0 } },
+  { name: 'Wobble Bass', cat: 'Bass', p: { osc1_wave: 0, osc2_wave: 3, osc2_oct: -1, osc2_level: .8, voice_mode: 1, flt_cutoff: .25, flt_reso: .55, flt_env: 0, flt_drive: .5,
+      aeg_s: 1, p1_src: 1, p1_dst: 9, p1_amt: .55, lfo1_wave: 4, lfo1_tsync: 1, lfo1_div: 3, mfx_on: 0, dly_on: 0 } },
+  { name: 'Ring Bells', cat: 'FX', p: { osc1_wave: 3, osc2_wave: 3, osc2_mod: 1, osc2_semi: 7, osc2_oct: 1, osc2_fine: 13, osc2_level: .8, osc1_level: .4, flt_cutoff: .85,
+      flt_env: 0, aeg_a: 0, aeg_d: .72, aeg_s: 0, aeg_r: .7, dly_type: 1, dly_div: 7, dly_mix: .35, dly_fb: .5 } },
+  { name: 'Sci-Fi Sweep', cat: 'FX', p: { osc1_wave: 9, osc2_wave: 17, osc2_level: .5, flt_cutoff: .6, flt_reso: .4, p1_src: 2, p1_dst: 5, p1_amt: .9,
+      p2_src: 1, p2_dst: 7, p2_amt: .6, lfo2_rate: .25, lfo1_rate: .35, aeg_a: .4, aeg_r: .7, mfx_type: 2, mfx_fb: .85, mfx_depth: .8, mfx_mix: .5 } },
+  { name: 'Soft Pluck', cat: 'Keys', p: { osc1_wave: 2, osc2_wave: 0, osc2_level: .4, flt_type: 1, flt_cutoff: .35, flt_reso: .2, flt_env: .55, feg_d: .45, feg_s: 0,
+      aeg_d: .55, aeg_s: 0, aeg_r: .5, mfx_type: 0, mfx_mix: .3, dly_div: 7, dly_mix: .25 } },
+  { name: 'Reso CZ Lead', cat: 'Lead', p: { osc1_wave: 17, osc1_shape: .2, osc2_level: 0, voice_mode: 2, glide: .18, flt_cutoff: .85, flt_env: 0,
+      p1_src: 3, p1_dst: 5, p1_amt: .75, feg_d: .65, feg_s: .2, p2_src: 6, p2_dst: 1, p2_amt: .15, dly_div: 3, dly_mix: .2 } },
+  { name: 'Trance Gate', cat: 'Arp', p: { osc1_shape: .8, osc2_wave: 0, osc2_shape: .6, osc2_fine: -14, osc2_level: .6, flt_cutoff: .6, flt_reso: .2, flt_env: .15,
+      aeg_a: .1, aeg_d: .4, aeg_s: .8, aeg_r: .3, arp_on: 1, arp_type: 5, arp_res: 1, arp_gate: .55, arp_s2: 0, arp_s5: 0, arp_s8: 0, mfx_type: 1, mfx_mix: .4, dly_type: 1, dly_div: 7, dly_mix: .3, arp_s10: 0, arp_s13: 0, arp_s16: 0 } },
+];
+</script>
+<script id="worklet-src" type="text/worklet">
+// Virtual Neon AudioWorklet: runs the shared C++ engine compiled to WebAssembly.
+class VirtualNeonProcessor extends AudioWorkletProcessor {
+  constructor(options) {
+    super();
+    const mod = new WebAssembly.Module(options.processorOptions.wasm);
+    this.inst = new WebAssembly.Instance(mod, {});
+    this.e = this.inst.exports;
+    this.e.vn_init(sampleRate);
+    const init = options.processorOptions.params || [];
+    for (let i = 0; i < init.length; i++) this.e.vn_set_param(i, init[i]);
+    this.lPtr = this.e.vn_out_l(); this.rPtr = this.e.vn_out_r();
+    this.counter = 0;
+    this.port.onmessage = (ev) => {
+      const m = ev.data, e = this.e;
+      switch (m.t) {
+        case 'p': e.vn_set_param(m.i, m.v); break;
+        case 'on': e.vn_note_on(m.n, m.v); break;
+        case 'off': e.vn_note_off(m.n); break;
+        case 'pb': e.vn_pitch_bend(m.v); break;
+        case 'mw': e.vn_mod_wheel(m.v); break;
+        case 'sus': e.vn_sustain(m.v ? 1 : 0); break;
+        case 'panic': e.vn_all_off(); break;
+        case 'all': for (let i = 0; i < m.v.length; i++) e.vn_set_param(i, m.v[i]); break;
+      }
+    };
+    this.port.postMessage({ t: 'ready' });
+  }
+  process(inputs, outputs) {
+    const out = outputs[0];
+    const n = out[0].length;
+    this.e.vn_process(n);
+    const mem = this.e.memory.buffer;
+    out[0].set(new Float32Array(mem, this.lPtr, n));
+    if (out[1]) out[1].set(new Float32Array(mem, this.rPtr, n));
+    if ((this.counter += n) >= 1536) {
+      this.counter = 0;
+      this.port.postMessage({ t: 'st', led: this.e.vn_arp_led(), voices: this.e.vn_active_voices() });
+    }
+    return true;
+  }
+}
+registerProcessor('virtual-neon', VirtualNeonProcessor);
+</script>
+<script>window.VN_WASM_B64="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lYQCaiICQgA3AwAgAEGYloQCaiIDQgA3AwAgAEGwlYQCakIANwMAIABBgICA/AM2AoiVhAIgAEG4lYQCakIANwMAIABBwJWEAmpCADcDACAAQciVhAJqQgA3AwAgAEGslYQCakGAgID8AzYCACAAQdiVhAJqQgA3AwAgAEHglYQCakIANwMAIABB6JWEAmpCADcDACAAQfiVhAJqQgA3AwAgAEGAloQCakIANwMAIABBiJaEAmpCADcDACAAQZCWhAJqQgA3AwAgAEHwlYQCakKAgICAgICAwD83AwAgAEGgloQCakIANwMAIABBqJaEAmpCADcDACAAQbCWhAJqQgA3AwAgAEG4loQCakEANgIAIAJBgICA/AM2AgAgA0GAgID8AzYCACAAQeCWhAJqIgJCADcDACAAQdiWhAJqQgA3AwAgAEHQloQCakIANwMAIABByJaEAmpCADcDACAAQcCWhAJqQgA3AwAgAEG8loQCakGAgID8AzYCACAAQeiWhAJqQgA3AwAgAEHwloQCakIANwMAIABB+JaEAmpCADcDACAAQYCXhAJqQQA2AgAgAEIANwOAlYQCIABB8JQEakIANwMAIABCADcDsJQEIABCADcD6JQEIABCgICAgICAgMC/fzcD+JSEAiAAQQA2AsgQIABCADcDwBAgAEKAgICAgICAwL9/NwKMESACQYCAgPwDNgIAIABBpBFqQgA3AgAgAEGcEWpCADcCACAAQgA3ApQRIABBADYCyBMgAEF/NgKAEiAAQgA3A/gRIABCgIDAlwQ3A/ARIABBADYCxBMgAEGcFGpCADcCACAAQZQUakIANwIAIABCADcCjBQgAEEANgKsFCAAQv////8PNwKkFCAAQQA2ArgQIABCATcChJeEAiAAQQA2ArQQIABBrBFqQQBBxAAQgICAgAAaC5EqBQJ/An0HfwV9BX9BACEAAkBBAC0AgKuEhAANAEGQq4SEACEBA0ACQAJAIACyQ9sPyUCUQwAAgDqUIgJDg/kiPpRDAAAAP5IiA4tDAAAAT11FDQAgA6ghBAwBC0GAgICAeCEECwJAAkAgAiAEIAMgBLJda7JD2w/JQJSTIgND2w/JP15FDQBD2w9JQCADkyEDDAELIAND2w/Jv11FDQBD2w9JwCADkyEDCyABIAMgAyADlCICIAIgAiACIAJDKzLXspRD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";</script>
+<script>
+/* =====================================================================
+   Virtual Neon - user interface
+   Runs in three hosts:
+     - Browser:        audio via AudioWorklet + WebAssembly engine, Web MIDI
+     - VST3 / Standalone (JUCE WebView): audio + MIDI in C++, UI talks over
+       the JUCE native-function bridge (window.__JUCE__)
+   ===================================================================== */
+(() => {
+'use strict';
+const P = window.VN_PARAMS;
+const PI = {}; P.forEach(p => PI[p.id] = p);
+const state = new Float32Array(P.length);
+P.forEach(p => state[p.index] = p.def);
+const IS_JUCE = !!(window.__JUCE__ && window.__JUCE__.backend);
+const $ = s => document.querySelector(s);
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+
+// ------------------------------------------------------------------ labels & formatting
+const WAVES = ['Saw', 'Square', 'Triangle', 'Sine', 'Digi Pulse', 'Formant', 'Organ', 'Bell', 'Metal', 'Sync Sweep', 'Fold', 'Saw > Square',
+  'Harmonics', 'Vox', 'Bit Crush', 'Grit', 'Glass', 'Reso CZ', 'Pulse Train', 'Comb'];
+const DIVS = ['1/1', '1/2', '1/4', '1/8', '1/16', '1/32', '1/4T', '1/8T', '1/16T'];
+const SRCS = ['Off', 'LFO 1', 'LFO 2', 'Filter EG', 'Amp EG', 'Velocity', 'Mod Wheel', 'Key Track'];
+const DSTS = ['Off', 'Pitch (all)', 'Osc1 Pitch', 'Osc2 Pitch', 'Osc3 Pitch', 'Osc1 Shape', 'Osc2 Shape', 'Osc3 Shape', 'Osc2 Level',
+  'Cutoff', 'Resonance', 'Amp', 'Pan', 'LFO1 Rate', 'LFO2 Rate', 'FX Mod Depth', 'Delay Time'];
+const SRC_COL = ['#666', '#3dff8b', '#c86bff', '#ffb02e', '#ffd84a', '#ffffff', '#ff2bd6', '#22e8ff'];
+const CHOICES = [
+  [/^osc\d_wave$/, WAVES], [/^osc\d_mod$/, ['Off', 'Ring', 'Sync']], [/^voice_mode$/, ['Poly', 'Mono', 'Legato']],
+  [/^flt_type$/, ['-24 LPF', '-12 LPF', '-12 BPF', '-12 HPF']], [/^lfo\d_wave$/, ['Triangle', 'Saw', 'Square', 'S & H', 'Sine']],
+  [/^(lfo\d|dly)_div$/, DIVS], [/^p\d_src$/, SRCS], [/^p\d_dst$/, DSTS], [/^mfx_type$/, ['Chorus', 'Ensemble', 'Flanger', 'Phaser']],
+  [/^dly_type$/, ['Stereo', 'Ping-Pong']], [/^arp_type$/, ['Up', 'Down', 'Alt 1', 'Alt 2', 'Random', 'Trigger']],
+  [/^arp_res$/, ['1/24', '1/16', '1/12', '1/8', '1/6', '1/4']]];
+const choicesFor = id => { for (const [re, l] of CHOICES) if (re.test(id)) return l; return null; };
+const envTime = (v, tmin) => tmin * Math.pow(2, v * (tmin < 0.0009 ? 14.29 : 13.29));
+const fmtTime = s => s < 1 ? (s * 1000).toFixed(s < 0.01 ? 1 : 0) + ' ms' : s.toFixed(2) + ' s';
+const fmtHz = f => f >= 1000 ? (f / 1000).toFixed(2) + ' kHz' : f >= 10 ? f.toFixed(0) + ' Hz' : f.toFixed(2) + ' Hz';
+function fmt(id, v) {
+  const c = choicesFor(id); if (c) return c[Math.round(v)] || '';
+  const p = PI[id];
+  if (p.kind === 2) return v > 0.5 ? 'On' : 'Off';
+  if (id === 'flt_cutoff') return fmtHz(20 * Math.pow(1000, v));
+  if (/_a$/.test(id)) return fmtTime(envTime(v, 0.0005));
+  if (/_(d|r)$/.test(id)) return fmtTime(envTime(v, 0.001));
+  if (/^lfo\d_rate$/.test(id)) return fmtHz(0.02 * Math.pow(2, v * 10.55));
+  if (id === 'mfx_rate') return fmtHz(0.05 * Math.pow(2, v * 7.64));
+  if (id === 'dly_time') return fmtTime(0.01 * Math.pow(2, v * 7.229));
+  if (id === 'glide') return v < 0.001 ? 'Off' : fmtTime(v * v * 2);
+  if (/_fine$/.test(id)) return (v > 0 ? '+' : '') + v.toFixed(0) + ' ct';
+  if (/_semi$/.test(id)) return (v > 0 ? '+' : '') + v + ' st';
+  if (/_oct$/.test(id)) return (v > 0 ? '+' : '') + v;
+  if (/^eq\d$/.test(id)) return (v > 0 ? '+' : '') + v.toFixed(1) + ' dB';
+  if (id === 'tempo') return v.toFixed(0) + ' BPM';
+  if (id === 'amp_pan') return Math.abs(v) < 0.02 ? 'C' : (v < 0 ? 'L' : 'R') + Math.round(Math.abs(v) * 100);
+  if (id === 'bend_range') return '±' + v + ' st';
+  if (id === 'arp_range') return v + ' oct';
+  if (id === 'arp_len') return v + ' steps';
+  if (p.min < 0) return (v > 0 ? '+' : '') + Math.round(v * 100);
+  return Math.round((v - p.min) / (p.max - p.min) * 100) + '%';
+}
+
+const HINTS = [
+  [/^osc\d_wave$/, 'Oscillator waveform. Analog: Saw = bright & buzzy, Square = hollow, Triangle = soft, Sine = pure. The 16 digital wavetables morph as you turn Shape.'],
+  [/^osc\d_oct$/, 'Octave transpose for this oscillator.'],
+  [/^osc\d_semi$/, 'Semitone transpose. +7 = a fifth up, +12 = an octave up.'],
+  [/^osc\d_fine$/, 'Fine detune in cents. A few cents between oscillators gives a thick, chorused sound.'],
+  [/^osc\d_shape$/, 'Shape: Saw = adds a detuned twin, Square = pulse width, Triangle/Sine = wave folding, Digital = morphs through the wavetable.'],
+  [/^osc\d_level$/, 'Volume of this oscillator in the mix.'],
+  [/^osc\d_mod$/, 'Ring multiplies with OSC 1 for metallic bell tones. Sync restarts the wave with OSC 1: sweep this oscillator\'s pitch for tearing leads.'],
+  [/^noise$/, 'Adds white noise: breath, wind, percussive attacks.'],
+  [/^glide$/, 'Portamento: notes slide in pitch from one to the next.'],
+  [/^voice_mode$/, 'Poly plays chords (8 voices). Mono plays one note at a time. Legato is mono without restarting envelopes on overlapping notes.'],
+  [/^bend_range$/, 'How far the pitch wheel bends, in semitones.'],
+  [/^flt_type$/, 'Filter type: -24 LPF smooth & classic, -12 LPF brighter, BPF thin/nasal, HPF removes low end.'],
+  [/^flt_cutoff$/, 'Cutoff: the brightness of the sound. Turn it down to make it darker. The single most important synth knob!'],
+  [/^flt_reso$/, 'Resonance boosts frequencies around the cutoff, giving a squelchy, whistling peak.'],
+  [/^flt_env$/, 'How far the Filter EG moves the cutoff on each note. Negative values sweep downwards.'],
+  [/^flt_key$/, 'Keyboard tracking: higher notes open the filter more so the tone stays even across the keyboard.'],
+  [/^flt_drive$/, 'Overdrive before the filter for warmth and grit.'],
+  [/^feg_a$/, 'Filter EG Attack: how long the filter takes to open.'], [/^feg_d$/, 'Filter EG Decay: how long it takes to fall to the sustain level.'],
+  [/^feg_s$/, 'Filter EG Sustain: the filter level while you hold the key.'], [/^feg_r$/, 'Filter EG Release: how long the filter takes to close after you let go.'],
+  [/^aeg_a$/, 'Amp Attack: fade-in time. Short = punchy, long = swelling pads.'], [/^aeg_d$/, 'Amp Decay: time to fall from peak to the sustain level.'],
+  [/^aeg_s$/, 'Amp Sustain: volume while the key is held. 0 = plucked/percussive.'], [/^aeg_r$/, 'Amp Release: fade-out time after you let go.'],
+  [/^amp_level$/, 'Overall level of the voice.'], [/^amp_vel$/, 'Velocity sensitivity: how much playing harder makes it louder.'], [/^amp_pan$/, 'Stereo position.'],
+  [/^lfo\d_wave$/, 'LFO waveform. S & H gives random stepped values.'], [/^lfo\d_rate$/, 'LFO speed.'],
+  [/^lfo\d_key$/, 'Key Sync: restart the LFO on every new note.'], [/^lfo\d_tsync$/, 'Tempo Sync: lock the LFO rate to the tempo using the division.'],
+  [/^lfo\d_div$/, 'Tempo-synced LFO rate (used when Tempo Sync is on).'],
+  [/^p\d_src$/, 'Mod patch source: what does the modulating.'], [/^p\d_dst$/, 'Mod patch destination: which parameter gets modulated.'],
+  [/^p\d_amt$/, 'Mod patch amount. Negative values invert the modulation.'],
+  [/^mfx_on$/, 'Turn the modulation effect on or off.'], [/^mfx_type$/, 'Chorus thickens, Ensemble is a lush 3-voice chorus, Flanger is a jet sweep, Phaser is a swirly notch sweep.'],
+  [/^mfx_rate$/, 'Speed of the modulation effect.'], [/^mfx_depth$/, 'Depth of the modulation effect.'], [/^mfx_fb$/, 'Feedback (Flanger / Phaser) for a more intense, resonant effect.'],
+  [/^mfx_mix$/, 'Dry/wet balance of the modulation effect.'],
+  [/^dly_on$/, 'Turn the delay (echo) on or off.'], [/^dly_type$/, 'Stereo echoes, or Ping-Pong echoes bouncing left/right.'], [/^dly_time$/, 'Delay time (when Sync is off).'],
+  [/^dly_sync$/, 'Lock the delay time to tempo.'], [/^dly_div$/, 'Tempo-synced delay time.'], [/^dly_fb$/, 'Feedback: how many echoes repeat.'], [/^dly_mix$/, 'Echo volume.'],
+  [/^eq_on$/, 'Graphic EQ on/off.'], [/^eq\d$/, 'Graphic EQ band: boost or cut this frequency range by up to 12 dB.'],
+  [/^master$/, 'Master output volume.'],
+  [/^arp_on$/, 'Arpeggiator on/off. Hold a chord and the arp plays its notes one by one.'], [/^arp_type$/, 'Arp pattern. Trigger plays the whole chord on each step.'],
+  [/^arp_range$/, 'How many octaves the arp spans.'], [/^arp_gate$/, 'Arp note length. 100% = legato.'], [/^arp_res$/, 'Arp step length (note value).'],
+  [/^arp_latch$/, 'Latch keeps the arp running after you release the keys.'], [/^arp_len$/, 'Last step: the pattern length (1-8 steps).'],
+  [/^arp_s\d$/, 'Arp step on/off: switched-off steps become rests.'], [/^tempo$/, 'Tempo for the arp, synced LFOs and synced delay.'],
+  [/^host_sync$/, 'In a DAW: follow the host tempo and transport.']];
+const hintFor = id => { for (const [re, t] of HINTS) if (re.test(id)) return t; return ''; };
+
+// knob -> mod destination (for "Modulate with LFO" and mod rings)
+const KNOB_DEST = { osc1_semi: 2, osc2_semi: 3, osc3_semi: 4, osc1_shape: 5, osc2_shape: 6, osc3_shape: 7, osc2_level: 8,
+  flt_cutoff: 9, flt_reso: 10, amp_level: 11, amp_pan: 12, lfo1_rate: 13, lfo2_rate: 14, mfx_depth: 15, dly_time: 16 };
+
+// ------------------------------------------------------------------ bridges
+let ccMap = store.get('vn_ccmap', {});   // cc -> param id
+let learnTarget = null, learnMode = false;
+const noteListeners = [];
+let scopeSrc = null;   // function(Float32Array) filling the latest samples
+let jScope = new Float32Array(1024);
+let ready = false;
+
+const Bridge = (() => {
+  if (IS_JUCE) {
+    let rid = 1;
+    const call = (...a) => window.__JUCE__.backend.emitEvent('__juce__invoke', { name: 'vnCall', params: a, resultId: rid++ });
+    const on = (n, f) => window.__JUCE__.backend.addEventListener(n, f);
+    on('vnParam', e => setParam(P[e.i].id, e.v, { noSend: true }));
+    on('vnState', e => {
+      for (let i = 0; i < e.v.length && i < P.length; i++) setParam(P[i].id, e.v[i], { noSend: true });
+      if (e.cc) { ccMap = {}; for (const k in e.cc) if (P[e.cc[k]]) ccMap[k] = P[e.cc[k]].id; }
+      if (e.name) setPresetLabel(e.name);
+      refreshAll();
+    });
+    on('vnScope', e => { const d = e.d || e; for (let i = 0; i < 1024 && i < d.length; i++) jScope[i] = d[i]; });
+    on('vnStatus', e => { setStatus(e.led, e.voices); if (e.midi) midiBlink(); if (e.notes) e.notes.forEach(n => n > 0 ? keyVis(n, true) : keyVis(-n, false)); });
+    on('vnLearn', e => { const id = P[e.i] && P[e.i].id; for (const k in ccMap) if (ccMap[k] === id) delete ccMap[k]; if (id) ccMap[e.cc] = id; endLearn(); hint(id, 'Mapped to MIDI CC ' + e.cc); });
+    on('vnProgram', e => loadPresetIndex(e.p));
+    scopeSrc = buf => buf.set(jScope.subarray(0, buf.length));
+    return {
+      param: (i, v) => call('p', i, v), gesture: (i, b) => call(b ? 'gb' : 'ge', i, 0),
+      noteOn: (n, v) => call('on', n, v), noteOff: n => call('off', n, 0), bend: v => call('pb', v, 0), wheel: v => call('mw', v, 0),
+      sustain: v => call('sus', v ? 1 : 0, 0), panic: () => call('panic', 0, 0), learn: i => call('learn', i, 0), unlearn: i => call('unlearn', i, 0),
+      name: s => call('name', s, 0), start: async () => { call('ready', 0, 0); }
+    };
+  }
+  let ctx = null, node = null, analyser = null, direct = null;
+  // same message handling as the worklet, used when the engine runs on the main thread
+  const dispatch = (e, m) => {
+    switch (m.t) {
+      case 'p': e.vn_set_param(m.i, m.v); break;
+      case 'on': e.vn_note_on(m.n, m.v); break;
+      case 'off': e.vn_note_off(m.n); break;
+      case 'pb': e.vn_pitch_bend(m.v); break;
+      case 'mw': e.vn_mod_wheel(m.v); break;
+      case 'sus': e.vn_sustain(m.v ? 1 : 0); break;
+      case 'panic': e.vn_all_off(); break;
+    }
+  };
+  const send = m => { if (node) node.port.postMessage(m); else if (direct) dispatch(direct, m); };
+  async function loadWorklet() {
+    const wsrc = $('#worklet-src');
+    const code = wsrc.textContent.trim();
+    if (!code) throw new Error('worklet source not inlined');
+    try { await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'application/javascript' }))); return; } catch (e) {}
+    await ctx.audioWorklet.addModule('data:text/javascript;base64,' + btoa(unescape(encodeURIComponent(code))));
+  }
+  // Fallback for pages whose security policy blocks worklet modules: run the engine on the main thread.
+  async function startDirect(wasm) {
+    const { instance } = await WebAssembly.instantiate(wasm, {});
+    const e = instance.exports;
+    e.vn_init(ctx.sampleRate);
+    for (let i = 0; i < state.length; i++) e.vn_set_param(i, state[i]);
+    const lp = e.vn_out_l(), rp = e.vn_out_r();
+    const sp = ctx.createScriptProcessor(1024, 1, 2);
+    let ctr = 0;
+    sp.onaudioprocess = ev => {
+      const L = ev.outputBuffer.getChannelData(0), R = ev.outputBuffer.getChannelData(1);
+      for (let off = 0; off < L.length; off += 128) {
+        const n = Math.min(128, L.length - off);
+        e.vn_process(n);
+        L.set(new Float32Array(e.memory.buffer, lp, n), off);
+        R.set(new Float32Array(e.memory.buffer, rp, n), off);
+      }
+      if (++ctr % 2 === 0) setStatus(e.vn_arp_led(), e.vn_active_voices());
+    };
+    direct = e;
+    return sp;
+  }
+  return {
+    param: (i, v) => send({ t: 'p', i, v }), gesture() {},
+    noteOn: (n, v) => send({ t: 'on', n, v }), noteOff: n => send({ t: 'off', n }), bend: v => send({ t: 'pb', v }), wheel: v => send({ t: 'mw', v }),
+    sustain: v => send({ t: 'sus', v }), panic: () => send({ t: 'panic' }), learn() {}, unlearn() {}, name() {},
+    mode: () => node ? 'AudioWorklet' : direct ? 'main-thread fallback' : 'off',
+    async start() {
+      if (ctx) { if (ctx.state !== 'running') await ctx.resume(); return; }
+      ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+      let wasm;
+      try { wasm = await wasmBytes(); }
+      catch (e) { throw new Error('the sound engine could not be loaded (' + e.message + '). Open VirtualNeon.html, the all-in-one file.'); }
+      let out;
+      try {
+        if (!ctx.audioWorklet) throw new Error('no AudioWorklet');
+        await loadWorklet();
+        node = new AudioWorkletNode(ctx, 'virtual-neon', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
+          processorOptions: { wasm: wasm.slice(0), params: Array.from(state) } });
+        node.port.onmessage = ev => { if (ev.data.t === 'st') setStatus(ev.data.led, ev.data.voices); };
+        out = node;
+      } catch (e) {
+        console.warn('AudioWorklet unavailable, using main-thread fallback:', e);
+        node = null;
+        out = await startDirect(wasm);
+      }
+      analyser = ctx.createAnalyser(); analyser.fftSize = 2048; analyser.smoothingTimeConstant = 0;
+      out.connect(analyser); analyser.connect(ctx.destination);
+      const tmp = new Float32Array(2048);
+      scopeSrc = buf => { analyser.getFloatTimeDomainData(tmp); buf.set(tmp.subarray(2048 - buf.length)); };
+      if (ctx.state !== 'running') await ctx.resume();
+    }
+  };
+})();
+
+async function wasmBytes() {
+  if (window.VN_WASM_B64) { const s = atob(window.VN_WASM_B64); const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b.buffer; }
+  return await (await fetch(window.VN_WASM_URL)).arrayBuffer();
+}
+
+// ------------------------------------------------------------------ parameter core
+const widgets = {};   // id -> [update fns]
+const bind = (id, fn) => { (widgets[id] = widgets[id] || []).push(fn); fn(state[PI[id].index]); };
+const after = new Set();  // deferred redraw jobs
+function setParam(id, v, opt = {}) {
+  const p = PI[id]; if (!p) return;
+  v = clamp(+v, p.min, p.max);
+  if (p.kind) v = Math.round(v);
+  state[p.index] = v;
+  (widgets[id] || []).forEach(f => f(v));
+  if (!opt.noSend) Bridge.param(p.index, v);
+  if (/^p\d_/.test(id)) after.add(refreshModRings);
+  if (/^(feg|aeg)_/.test(id)) after.add(drawEnvs);
+  if (/^osc\d_(wave|shape)$/.test(id)) after.add(drawWaves);
+  if (/^eq/.test(id)) after.add(drawEqCurve);
+  if (/^(dly_sync|lfo\d_tsync)$/.test(id)) after.add(refreshSyncVis);
+}
+const get = id => state[PI[id].index];
+function refreshAll() { P.forEach(p => (widgets[p.id] || []).forEach(f => f(state[p.index]))); refreshModRings(); drawEnvs(); drawWaves(); drawEqCurve(); refreshSyncVis(); }
+
+// ------------------------------------------------------------------ tooltip / hint
+const tip = $('#tip');
+function showTip(x, y, txt) { tip.style.display = 'block'; tip.textContent = txt; tip.style.left = (x + 14) + 'px'; tip.style.top = (y - 26) + 'px'; }
+function hideTip() { tip.style.display = 'none'; }
+function hint(id, extra) {
+  const p = PI[id]; if (!p) return;
+  let cc = ''; for (const k in ccMap) if (ccMap[k] === id) cc = ' <span class="k">[CC ' + k + ']</span>';
+  $('#hint').innerHTML = '<b>' + p.name + '</b> <span class="k">' + fmt(id, get(id)) + '</span>' + cc + ' &mdash; ' + (extra || hintFor(id));
+}
+function hover(e, id) { e.addEventListener('mouseenter', () => hint(id)); }
+
+// ------------------------------------------------------------------ widgets
+function dragNorm(target, id, axis, onStart) {
+  const p = PI[id];
+  let startV = 0, startPos = 0, acc = 0;
+  target.addEventListener('pointerdown', ev => {
+    if (ev.button !== 0) return;
+    if (learnMode) { startLearn(id); ev.preventDefault(); return; }
+    ev.preventDefault(); target.setPointerCapture(ev.pointerId);
+    startV = (get(id) - p.min) / (p.max - p.min); acc = startV;
+    startPos = axis === 'y' ? ev.clientY : ev.clientX;
+    Bridge.gesture(p.index, true);
+    if (onStart) onStart(ev);
+    const move = e => {
+      const pos = axis === 'y' ? e.clientY : e.clientX;
+      const range = (e.shiftKey ? 900 : 180) * (axis === 'x' ? 0.8 : 1);
+      const d = (axis === 'y' ? startPos - pos : pos - startPos) / range;
+      startPos = pos; acc = clamp(acc + d, 0, 1);
+      setParam(id, p.min + acc * (p.max - p.min));
+      showTip(e.clientX, e.clientY, fmt(id, get(id))); hint(id);
+    };
+    const up = () => { target.removeEventListener('pointermove', move); target.removeEventListener('pointerup', up); target.removeEventListener('pointercancel', up); hideTip(); Bridge.gesture(p.index, false); };
+    target.addEventListener('pointermove', move); target.addEventListener('pointerup', up); target.addEventListener('pointercancel', up);
+  });
+  target.addEventListener('dblclick', () => { Bridge.gesture(p.index, true); setParam(id, p.def); Bridge.gesture(p.index, false); hint(id); });
+  target.addEventListener('wheel', ev => {
+    ev.preventDefault();
+    const step = p.kind ? 1 : (p.max - p.min) / (ev.shiftKey ? 400 : 80);
+    setParam(id, get(id) + (ev.deltaY < 0 ? step : -step)); hint(id);
+    showTip(ev.clientX, ev.clientY, fmt(id, get(id))); clearTimeout(target._tt); target._tt = setTimeout(hideTip, 700);
+  }, { passive: false });
+  target.addEventListener('contextmenu', ev => { ev.preventDefault(); openMenu(ev, id); });
+  hover(target, id);
+}
+
+const ARC_BG = '#2a2a33';
+function knob(id, o = {}) {
+  const p = PI[id];
+  const cell = el('div', 'cell');
+  const k = el('div', 'knob' + (o.size ? ' ' + o.size : ''));
+  k.dataset.p = id;
+  if (o.color) k.style.setProperty('--c', o.color);
+  const ring = el('div', 'ring'), mring = el('div', 'mring'), cap = el('div', 'cap'); cap.appendChild(el('i'));
+  k.append(mring, ring, cap);
+  const lab = el('label', null, o.label || p.name.replace(/^(Osc\d|LFO\d|Filter|Amp|Mod FX|Delay|Arp) /, ''));
+  const val = el('div', 'val');
+  cell.append(k, lab); if (o.showVal !== false) cell.append(val);
+  const bip = p.min < 0 && Math.abs(p.min + p.max) < 1e-6;
+  bind(id, v => {
+    const n = (v - p.min) / (p.max - p.min);
+    let a = 0, b = n * 270;
+    if (bip) { a = Math.min(135, n * 270); b = Math.max(135, n * 270); }
+    ring.style.background = `conic-gradient(from 225deg, ${ARC_BG} 0deg ${a}deg, var(--c) ${a}deg ${b}deg, ${ARC_BG} ${b}deg 270deg, transparent 270deg)`;
+    cap.style.transform = `rotate(${-135 + n * 270}deg)`;
+    val.textContent = fmt(id, v);
+    k._n = n;
+  });
+  dragNorm(k, id, 'y');
+  return cell;
+}
+function select(id, o = {}) {
+  const p = PI[id], labels = choicesFor(id);
+  const cell = el('div', 'cell');
+  const s = el('select', 'lcd');
+  if (o.groups) {
+    o.groups.forEach(([g, from, to]) => { const og = el('optgroup'); og.label = g; for (let i = from; i <= to; i++) { const op = el('option', null, labels[i]); op.value = i; og.appendChild(op); } s.appendChild(og); });
+  } else labels.forEach((l, i) => { const op = el('option', null, l); op.value = i; s.appendChild(op); });
+  if (o.width) s.style.width = o.width + 'px';
+  s.addEventListener('change', () => { Bridge.gesture(p.index, true); setParam(id, +s.value); Bridge.gesture(p.index, false); hint(id); s.blur(); });
+  s.addEventListener('contextmenu', ev => { ev.preventDefault(); openMenu(ev, id); });
+  s.addEventListener('mousedown', ev => { if (learnMode) { ev.preventDefault(); startLearn(id); } });
+  hover(s, id);
+  bind(id, v => { s.value = Math.round(v); });
+  if (o.label !== false) cell.append(el('label', null, o.label || p.name.replace(/^(Osc\d|LFO\d|Mod FX|Delay|Arp|Filter) /, '')));
+  cell.append(s);
+  cell._sel = s;
+  return o.bare ? s : cell;
+}
+function toggle(id, label, color) {
+  const p = PI[id];
+  const b = el('button', 'btn tog', label || p.name);
+  if (color) b.style.setProperty('--c', color);
+  b.addEventListener('click', () => { if (learnMode) { startLearn(id); return; } Bridge.gesture(p.index, true); setParam(id, get(id) > 0.5 ? 0 : 1); Bridge.gesture(p.index, false); hint(id); });
+  b.addEventListener('contextmenu', ev => { ev.preventDefault(); openMenu(ev, id); });
+  hover(b, id);
+  bind(id, v => b.classList.toggle('on', v > 0.5));
+  return b;
+}
+function hslider(id, color) {
+  const p = PI[id];
+  const s = el('div', 'hslider'); s.style.setProperty('--c', color || 'var(--c)');
+  const tr = el('div', 'tr'), fill = el('div', 'fill'), th = el('div', 'th'), tx = el('div', 'tx');
+  s.append(tr, fill, th, tx);
+  bind(id, v => {
+    const n = (v - p.min) / (p.max - p.min);
+    const a = Math.min(0.5, n), b = Math.max(0.5, n);
+    fill.style.left = a * 100 + '%'; fill.style.width = (b - a) * 100 + '%'; th.style.left = n * 100 + '%';
+    tx.textContent = fmt(id, v);
+  });
+  dragNorm(s, id, 'x');
+  return s;
+}
+function vslider(id, label) {
+  const p = PI[id];
+  const w = el('div', 'vsl');
+  const s = el('div', 'vslider'); s.style.setProperty('--c', 'var(--c-eq)');
+  const fill = el('div', 'fill'), th = el('div', 'th');
+  s.append(el('div', 'tr'), el('div', 'zero'), fill, th);
+  bind(id, v => {
+    const n = (v - p.min) / (p.max - p.min);
+    const a = Math.min(0.5, n), b = Math.max(0.5, n);
+    fill.style.top = (1 - b) * 100 + '%'; fill.style.height = (b - a) * 100 + '%'; th.style.top = (1 - n) * 100 + '%';
+  });
+  dragNorm(s, id, 'y');
+  w.append(s, el('label', null, label));
+  return w;
+}
+function section(title, color, flex) {
+  const s = el('div', 'sec'); s.style.setProperty('--c', color);
+  if (flex) s.style.flex = flex;
+  const h = el('h3', null, '<span>' + title + '</span>'); s.appendChild(h);
+  s._h = h;
+  return s;
+}
+const row = (...kids) => { const r = el('div', 'rowS'); r.append(...kids); return r; };
+const ctl = (...kids) => { const c = el('div', 'ctl'); c.append(...kids); return c; };
+const col = (gap, ...kids) => { const c = el('div'); c.style.cssText = `display:flex;flex-direction:column;gap:${gap}px;justify-content:flex-end`; c.append(...kids); return c; };
+
+// ------------------------------------------------------------------ build panel
+const waveCanvases = [];
+function oscSection(n) {
+  const c = 'var(--c-osc)';
+  const s = section('Osc ' + n, c);
+  const wb = el('div', 'wavebox');
+  const cv = el('canvas'); cv.width = 232; cv.height = 88; waveCanvases[n - 1] = cv;
+  wb.append(select('osc' + n + '_wave', { bare: true, groups: [['Analog', 0, 3], ['Digital wavetables', 4, 19]] }), cv);
+  if (n > 1) wb.append(select('osc' + n + '_mod', { bare: true }));
+  else { const sp = el('div', 'lcdtxt', 'MASTER OSC'); sp.style.cssText = 'font-size:9.5px;text-align:center;letter-spacing:2px;opacity:.6;height:21px;line-height:21px'; wb.append(sp); }
+  s.append(ctl(wb, knob('osc' + n + '_oct', { label: 'Octave' }), knob('osc' + n + '_semi', { label: 'Semi' }), knob('osc' + n + '_fine', { label: 'Fine' }),
+    knob('osc' + n + '_shape', { label: 'Shape' }), knob('osc' + n + '_level', { label: 'Level' })));
+  return s;
+}
+const envCanvases = {};
+function envSection(title, pre, color, extra) {
+  const s = section(title, color);
+  const cv = el('canvas', 'envcv'); cv.width = 440; cv.height = 68; envCanvases[pre] = cv;
+  s.append(cv, ctl(knob(pre + '_a', { label: 'Attack' }), knob(pre + '_d', { label: 'Decay' }), knob(pre + '_s', { label: 'Sustain' }), knob(pre + '_r', { label: 'Release' }), ...(extra || [])));
+  return s;
+}
+function lfoSection(n, color) {
+  const s = section('LFO ' + n, color);
+  const pre = 'lfo' + n;
+  s.append(ctl(col(5, select(pre + '_wave', { label: false, bare: true, width: 92 }), toggle(pre + '_key', 'Key Sync', color), toggle(pre + '_tsync', 'Tempo', color)),
+    col(4, knob(pre + '_rate', { label: 'Rate' }), select(pre + '_div', { label: false, bare: true, width: 62 }))));
+  return s;
+}
+function build() {
+  const root = $('#sections');
+  // row 1
+  const voice = section('Voice / Mix', 'var(--c-mix)', '1');
+  voice.append(ctl(col(6, select('voice_mode', { label: 'Mode', width: 84 })),
+    knob('noise', { label: 'Noise' }), knob('glide', { label: 'Glide' }), knob('bend_range', { label: 'Bend' })));
+  root.append(row(oscSection(1), oscSection(2), oscSection(3), voice));
+  // row 2
+  const flt = section('Filter', 'var(--c-flt)');
+  flt.append(ctl(col(6, select('flt_type', { label: 'Type', width: 86 })), knob('flt_cutoff', { label: 'Cutoff', size: 'big' }), knob('flt_reso', { label: 'Resonance' }),
+    knob('flt_env', { label: 'EG Int' }), knob('flt_key', { label: 'Key Trk' }), knob('flt_drive', { label: 'Drive' })));
+  root.append(row(flt, envSection('Filter EG', 'feg', 'var(--c-env)'),
+    envSection('Amp EG', 'aeg', 'var(--c-amp)', [knob('amp_level', { label: 'Level' }), knob('amp_vel', { label: 'Velocity' }), knob('amp_pan', { label: 'Pan' })]),
+    lfoSection(1, 'var(--c-lfo)'), lfoSection(2, 'var(--c-lfo2)')));
+  // row 3
+  const patch = section('Mod Patch', 'var(--c-mod)');
+  const g = el('div', 'patch');
+  for (let i = 1; i <= 6; i++) {
+    g.append(el('span', 'num', i), select('p' + i + '_src', { bare: true }), el('span', 'arrow', '&#10140;'), select('p' + i + '_dst', { bare: true }), hslider('p' + i + '_amt', 'var(--c-mod)'));
+  }
+  patch.append(g);
+  const mfx = section('Mod FX', 'var(--c-fx)');
+  mfx._h.querySelector('span').after(toggle('mfx_on', 'On', 'var(--c-fx)'));
+  mfx.append(ctl(col(6, select('mfx_type', { label: 'Type', width: 90 })), knob('mfx_rate', { label: 'Speed' }), knob('mfx_depth', { label: 'Depth' }),
+    knob('mfx_fb', { label: 'Feedback' }), knob('mfx_mix', { label: 'Mix' })));
+  const dly = section('Delay', 'var(--c-dly)');
+  dly._h.querySelector('span').after(toggle('dly_on', 'On', 'var(--c-dly)'));
+  dly.append(ctl(col(6, select('dly_type', { label: 'Type', width: 90 }), toggle('dly_sync', 'Tempo Sync', 'var(--c-dly)')),
+    col(3, knob('dly_time', { label: 'Time' }), select('dly_div', { label: false, bare: true, width: 62 })), knob('dly_fb', { label: 'Feedback' }), knob('dly_mix', { label: 'Mix' })));
+  const eqs = section('Graphic EQ', 'var(--c-eq)', '1');
+  eqs._h.querySelector('span').after(toggle('eq_on', 'On', 'var(--c-eq)'));
+  const eqw = el('div', 'eqwrap');
+  const eqcv = el('canvas', 'box'); eqcv.id = 'eqcv'; eqcv.width = 420; eqcv.height = 236;
+  const sl = el('div'); sl.style.cssText = 'display:flex;gap:5px;align-items:flex-end';
+  ['63', '160', '400', '1k', '2.5k', '6.3k', '16k'].forEach((f, i) => sl.append(vslider('eq' + (i + 1), f)));
+  eqw.append(eqcv, sl); eqs.append(eqw);
+  root.append(row(patch, mfx, dly, eqs));
+  // row 4: arp
+  const arp = section('Arpeggiator', 'var(--c-arp)', '1');
+  const steps = el('div', 'steps');
+  for (let i = 1; i <= 16; i++) {
+    const id = 'arp_s' + i, st = el('div', 'step'), b = el('b');
+    st.append(b, el('span', null, i));
+    if (i % 4 === 1 && i > 1) st.classList.add('beat');
+    b.addEventListener('click', () => { if (learnMode) { startLearn(id); return; } setParam(id, get(id) > 0.5 ? 0 : 1); hint(id); });
+    b.addEventListener('contextmenu', ev => { ev.preventDefault(); openMenu(ev, id); });
+    hover(b, id);
+    bind(id, v => st.classList.toggle('on', v > 0.5));
+    steps.append(st);
+  }
+  bind('arp_len', v => [...steps.children].forEach((s, i) => s.classList.toggle('dis', i >= v)));
+  arp.append(ctl(col(6, toggle('arp_on', 'Arp On', 'var(--c-arp)'), toggle('arp_latch', 'Latch', 'var(--c-arp)')),
+    select('arp_type', { label: 'Type', width: 84 }), select('arp_res', { label: 'Resolution', width: 70 }),
+    knob('arp_range', { label: 'Range' }), knob('arp_gate', { label: 'Gate' }), knob('arp_len', { label: 'Last Step' }),
+    steps, knob('tempo', { label: 'Tempo', size: 'big' }), col(6, toggle('host_sync', 'Host Sync', 'var(--c-arp)'))));
+  root.append(row(arp));
+  // master
+  $('#masterCell').replaceWith(knob('master', { label: 'Master', size: 'big', color: '#ffffff' }));
+  window._arpSteps = steps;
+}
+
+// ------------------------------------------------------------------ drawings
+function neonLine(ctx, color, w) {
+  ctx.strokeStyle = color; ctx.lineJoin = 'round';
+  ctx.globalAlpha = 0.25; ctx.lineWidth = w * 4; ctx.stroke();
+  ctx.globalAlpha = 1; ctx.lineWidth = w; ctx.stroke();
+}
+let previewWasm = null;
+async function initPreviewWasm() {
+  try {
+    const { instance } = await WebAssembly.instantiate(await wasmBytes(), {});
+    instance.exports.vn_tables();
+    previewWasm = instance.exports; drawWaves();
+  } catch (e) { console.warn('wave preview unavailable', e); }
+}
+function waveSample(w, sh, t) {
+  switch (w) {
+    case 0: { let s = 2 * t - 1; if (sh > 0.001) { const s2 = 2 * ((t * 1.5 + 0.3) % 1) - 1; s = (s + s2 * sh) / (1 + 0.5 * sh); } return s; }
+    case 1: return t < 0.5 - sh * 0.45 ? 1 : -1;
+    case 2: case 3: {
+      let s = w === 2 ? 4 * Math.abs(t - 0.5) - 1 : Math.sin(2 * Math.PI * t);
+      if (sh > 0.001) { let y = s * (1 + sh * 4); let q = ((y + 1) * 0.25); q = (q - Math.floor(q)) * 4; s = 1 - Math.abs(q - 2); }
+      return s; }
+  }
+  return 0;
+}
+function drawWaves() {
+  waveCanvases.forEach((cv, i) => {
+    const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, n = i + 1;
+    const w = Math.round(get('osc' + n + '_wave')), sh = get('osc' + n + '_shape');
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#060a0c'; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#0f2a30'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); ctx.stroke();
+    let A = null, B = null, ff = 0;
+    if (w >= 4 && previewWasm) {
+      const fp = sh * 7; let f0 = Math.min(6, Math.floor(fp)); ff = fp - f0;
+      A = new Float32Array(previewWasm.memory.buffer, previewWasm.vn_wt_frame(w - 4, f0), 1024);
+      B = new Float32Array(previewWasm.memory.buffer, previewWasm.vn_wt_frame(w - 4, f0 + 1), 1024);
+    }
+    ctx.beginPath();
+    const cycles = 2;
+    for (let x = 0; x <= W; x++) {
+      const t = (x / W * cycles) % 1;
+      let y;
+      if (w < 4) y = waveSample(w, sh, t);
+      else if (A) { const k = Math.floor(t * 1024) & 1023; y = A[k] + (B[k] - A[k]) * ff; }
+      else y = Math.sin(2 * Math.PI * t) * 0.5;
+      const py = H / 2 - y * H * 0.36;
+      x ? ctx.lineTo(x, py) : ctx.moveTo(x, py);
+    }
+    neonLine(ctx, '#22e8ff', 2);
+    if (w >= 4) { ctx.fillStyle = '#22e8ff77'; ctx.font = '14px Consolas, monospace'; ctx.textAlign = 'right'; ctx.fillText('POS ' + Math.round(sh * 100) + '%', W - 6, H - 6); ctx.textAlign = 'left'; }
+  });
+}
+function drawEnvs() {
+  for (const pre in envCanvases) {
+    const cv = envCanvases[pre], ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+    const col = pre === 'feg' ? '#ffb02e' : '#ffd84a';
+    const a = get(pre + '_a'), d = get(pre + '_d'), s = get(pre + '_s'), r = get(pre + '_r');
+    const seg = v => 0.04 + 0.22 * v;
+    const ta = seg(a), td = seg(d), tr = seg(r), ts = 0.18, tot = ta + td + ts + tr;
+    const X = t => 8 + (W - 16) * t / tot, Y = v => H - 6 - v * (H - 14);
+    ctx.clearRect(0, 0, W, H);
+    ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.lineTo(X(ta), Y(1));
+    for (let i = 1; i <= 20; i++) { const t = i / 20; ctx.lineTo(X(ta + td * t), Y(s + (1 - s) * Math.pow(1 - t, 3))); }
+    ctx.lineTo(X(ta + td + ts), Y(s));
+    for (let i = 1; i <= 20; i++) { const t = i / 20; ctx.lineTo(X(ta + td + ts + tr * t), Y(s * Math.pow(1 - t, 3))); }
+    const grad = ctx.createLinearGradient(0, 0, 0, H); grad.addColorStop(0, col + '55'); grad.addColorStop(1, col + '00');
+    ctx.save(); ctx.lineTo(X(tot), Y(0)); ctx.closePath(); ctx.fillStyle = grad; ctx.fill(); ctx.restore();
+    ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.lineTo(X(ta), Y(1));
+    for (let i = 1; i <= 20; i++) { const t = i / 20; ctx.lineTo(X(ta + td * t), Y(s + (1 - s) * Math.pow(1 - t, 3))); }
+    ctx.lineTo(X(ta + td + ts), Y(s));
+    for (let i = 1; i <= 20; i++) { const t = i / 20; ctx.lineTo(X(ta + td + ts + tr * t), Y(s * Math.pow(1 - t, 3))); }
+    neonLine(ctx, col, 2);
+  }
+}
+// EQ response
+const EQF = [63, 160, 400, 1000, 2500, 6300, 16000];
+let eqCurve = null;
+function drawEqCurve() {
+  const N = 210, fs = 48000; eqCurve = new Float32Array(N);
+  for (let b = 0; b < 7; b++) {
+    const g = get('eq' + (b + 1)); if (!g) continue;
+    const A = Math.pow(10, g / 40), w0 = 2 * Math.PI * EQF[b] / fs, al = Math.sin(w0) / 2.2, cw = Math.cos(w0);
+    const a0 = 1 + al / A, b0 = (1 + al * A) / a0, b1 = -2 * cw / a0, b2 = (1 - al * A) / a0, a1 = -2 * cw / a0, a2 = (1 - al / A) / a0;
+    for (let i = 0; i < N; i++) {
+      const f = 20 * Math.pow(1000, i / (N - 1)), w = 2 * Math.PI * f / fs;
+      const c1 = Math.cos(w), s1 = Math.sin(w), c2 = Math.cos(2 * w), s2 = Math.sin(2 * w);
+      const nr = b0 + b1 * c1 + b2 * c2, ni = -(b1 * s1 + b2 * s2), dr = 1 + a1 * c1 + a2 * c2, di = -(a1 * s1 + a2 * s2);
+      eqCurve[i] += 10 * Math.log10((nr * nr + ni * ni) / (dr * dr + di * di));
+    }
+  }
+}
+// FFT for spectrum
+const FN = 1024, fre = new Float32Array(FN), fim = new Float32Array(FN), spec = new Float32Array(FN / 2).fill(-100);
+const hann = new Float32Array(FN).map((_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (FN - 1)));
+function fft(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) { let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
+    for (let i = 0; i < n; i += len) { let cr = 1, ci = 0;
+      for (let k = 0; k < len / 2; k++) { const a = i + k, b = a + len / 2; const xr = re[b] * cr - im[b] * ci, xi = re[b] * ci + im[b] * cr;
+        re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi; const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t; } }
+  }
+}
+const scopeBuf = new Float32Array(1024);
+function frame() {
+  if (scopeSrc) scopeSrc(scopeBuf); else scopeBuf.fill(0);
+  // scope
+  const cv = $('#scope'), ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+  ctx.fillStyle = 'rgba(4,8,6,0.55)'; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#0e2418'; ctx.lineWidth = 1; ctx.beginPath();
+  for (let x = 0; x <= W; x += W / 10) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+  for (let y = 0; y <= H; y += H / 4) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
+  ctx.stroke();
+  let trig = 0; for (let i = 1; i < 500; i++) if (scopeBuf[i - 1] < 0 && scopeBuf[i] >= 0) { trig = i; break; }
+  let pk = 0.05; for (let i = 0; i < 1024; i++) pk = Math.max(pk, Math.abs(scopeBuf[i]));
+  const gain = Math.min(4, 0.9 / pk);
+  ctx.beginPath();
+  for (let x = 0; x < 512; x++) { const y = H / 2 - scopeBuf[trig + x] * gain * H * 0.45; x ? ctx.lineTo(x / 512 * W, y) : ctx.moveTo(0, y); }
+  neonLine(ctx, '#3dff8b', 2);
+  // spectrum + eq
+  for (let i = 0; i < FN; i++) { fre[i] = scopeBuf[i] * hann[i]; fim[i] = 0; }
+  fft(fre, fim);
+  for (let i = 1; i < FN / 2; i++) { const db = 10 * Math.log10(fre[i] * fre[i] + fim[i] * fim[i] + 1e-12) - 20; spec[i] = db > spec[i] ? db : spec[i] * 0.88 + db * 0.12 - 0.6; }
+  const ec = $('#eqcv');
+  if (ec) {
+    const g2 = ec.getContext('2d'), w = ec.width, h = ec.height;
+    g2.clearRect(0, 0, w, h);
+    g2.strokeStyle = '#18242a'; g2.lineWidth = 1; g2.beginPath();
+    [100, 1000, 10000].forEach(f => { const x = Math.log(f / 20) / Math.log(1000) * w; g2.moveTo(x, 0); g2.lineTo(x, h); });
+    [-12, -6, 0, 6, 12].forEach(d => { const y = h / 2 - d / 15 * h / 2; g2.moveTo(0, y); g2.lineTo(w, y); });
+    g2.stroke();
+    // spectrum bars
+    const sr = 48000; g2.beginPath(); g2.moveTo(0, h);
+    for (let x = 0; x <= w; x += 2) { const f = 20 * Math.pow(1000, x / w); const bin = Math.max(1, Math.min(FN / 2 - 1, Math.round(f / sr * FN)));
+      const v = clamp((spec[bin] + 90) / 90, 0, 1); g2.lineTo(x, h - v * h); }
+    g2.lineTo(w, h); g2.closePath();
+    const gr = g2.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#9a6bff66'); gr.addColorStop(1, '#9a6bff08'); g2.fillStyle = gr; g2.fill();
+    if (eqCurve) {
+      g2.beginPath();
+      for (let i = 0; i < eqCurve.length; i++) { const x = i / (eqCurve.length - 1) * w, y = h / 2 - eqCurve[i] / 15 * h / 2; i ? g2.lineTo(x, y) : g2.moveTo(x, y); }
+      neonLine(g2, get('eq_on') > 0.5 ? '#2bd9ff' : '#555', 2);
+      g2.fillStyle = '#2bd9ff'; EQF.forEach((f, b) => { const x = Math.log(f / 20) / Math.log(1000) * w, y = h / 2 - get('eq' + (b + 1)) / 15 * h / 2; g2.beginPath(); g2.arc(x, y, 3.5, 0, 7); g2.fill(); });
+    }
+    g2.fillStyle = '#4a6a78'; g2.font = '15px Consolas, monospace'; g2.fillText('100', Math.log(5) / Math.log(1000) * w + 3, h - 5); g2.fillText('1k', Math.log(50) / Math.log(1000) * w + 3, h - 5); g2.fillText('10k', Math.log(500) / Math.log(1000) * w + 3, h - 5);
+  }
+  after.forEach(f => f()); after.clear();
+  requestAnimationFrame(frame);
+}
+
+// ------------------------------------------------------------------ mod rings & menu
+function refreshModRings() {
+  document.querySelectorAll('.knob').forEach(k => {
+    const id = k.dataset.p, d = KNOB_DEST[id], m = k.querySelector('.mring');
+    if (!d) { m.style.background = 'none'; return; }
+    let slot = -1;
+    for (let i = 1; i <= 6; i++) if (get('p' + i + '_dst') === d && get('p' + i + '_src') > 0 && Math.abs(get('p' + i + '_amt')) > 0.001) { slot = i; break; }
+    if (slot < 0) { m.style.background = 'none'; k.title = ''; return; }
+    const amt = get('p' + slot + '_amt'), col = SRC_COL[get('p' + slot + '_src')];
+    const c = (k._n || 0) * 270, span = Math.abs(amt) * 135;
+    let a = c - span, b = c + span;
+    if (get('p' + slot + '_src') >= 3 && get('p' + slot + '_src') !== 7) { a = amt > 0 ? c : c - span; b = amt > 0 ? c + span : c; }
+    a = clamp(a, 0, 270); b = clamp(b, 0, 270);
+    m.style.background = `conic-gradient(from 225deg, transparent 0deg ${a}deg, ${col} ${a}deg ${b}deg, transparent ${b}deg 360deg)`;
+    m.style.filter = `drop-shadow(0 0 3px ${col})`;
+  });
+}
+const menu = $('#menu');
+function openMenu(ev, id) {
+  const p = PI[id];
+  menu.innerHTML = '';
+  const add = (txt, fn, cls) => { const d = el('div', cls || '', txt); if (fn) d.onclick = () => { closeMenu(); fn(); }; menu.appendChild(d); };
+  add(p.name, null, 'hd');
+  let cc = null; for (const k in ccMap) if (ccMap[k] === id) cc = k;
+  add('MIDI Learn' + (cc ? ' (now CC ' + cc + ')' : ''), () => startLearn(id));
+  if (cc) add('Clear MIDI CC ' + cc, () => { delete ccMap[cc]; store.set('vn_ccmap', ccMap); Bridge.unlearn(p.index); });
+  add('Reset to default', () => setParam(id, p.def));
+  const d = KNOB_DEST[id];
+  if (d) {
+    menu.appendChild(el('div', 'sep'));
+    add('Modulate ' + DSTS[d] + ' with', null, 'hd');
+    [[1, 'LFO 1'], [2, 'LFO 2'], [3, 'Filter EG'], [6, 'Mod Wheel'], [5, 'Velocity']].forEach(([s, n]) => add('&nbsp;&nbsp;' + n, () => assignMod(s, d)));
+    for (let i = 1; i <= 6; i++) if (get('p' + i + '_dst') === d && get('p' + i + '_src') > 0) { add('Remove ' + SRCS[get('p' + i + '_src')] + ' modulation', () => { setParam('p' + i + '_src', 0); setParam('p' + i + '_amt', 0); }); }
+  }
+  menu.style.display = 'block';
+  const r = menu.getBoundingClientRect();
+  menu.style.left = Math.min(ev.clientX, innerWidth - r.width - 8) + 'px';
+  menu.style.top = Math.min(ev.clientY, innerHeight - r.height - 8) + 'px';
+}
+function closeMenu() { menu.style.display = 'none'; }
+document.addEventListener('pointerdown', e => { if (!menu.contains(e.target)) closeMenu(); });
+function assignMod(src, dst) {
+  let slot = -1;
+  for (let i = 1; i <= 6; i++) if (get('p' + i + '_src') === src && get('p' + i + '_dst') === dst) slot = i;
+  if (slot < 0) for (let i = 1; i <= 6; i++) if (get('p' + i + '_src') === 0 || get('p' + i + '_dst') === 0 || Math.abs(get('p' + i + '_amt')) < 0.001) { slot = i; break; }
+  if (slot < 0) slot = 6;
+  setParam('p' + slot + '_src', src); setParam('p' + slot + '_dst', dst);
+  if (Math.abs(get('p' + slot + '_amt')) < 0.001) setParam('p' + slot + '_amt', dst >= 2 && dst <= 4 ? 0.12 : 0.35);
+  hint('p' + slot + '_amt', 'Routed ' + SRCS[src] + ' to ' + DSTS[dst] + ' in Mod Patch slot ' + slot + '. Adjust the amount slider to taste.');
+  const s = document.querySelectorAll('.patch .hslider')[slot - 1];
+  if (s) { s.animate([{ filter: 'drop-shadow(0 0 0 #ff7a3d)' }, { filter: 'drop-shadow(0 0 10px #ff7a3d)' }, { filter: 'drop-shadow(0 0 0 #ff7a3d)' }], { duration: 900, iterations: 2 }); }
+}
+
+// ------------------------------------------------------------------ MIDI learn
+function startLearn(id) {
+  learnTarget = id;
+  document.querySelectorAll('.knob.learn').forEach(k => k.classList.remove('learn'));
+  const k = document.querySelector('.knob[data-p="' + id + '"]'); if (k) k.classList.add('learn');
+  hint(id, 'MIDI Learn: move a knob/fader on your controller to assign it...');
+  Bridge.learn(PI[id].index);
+}
+function endLearn() {
+  learnTarget = null; learnMode = false;
+  $('#learnBtn').classList.remove('on'); document.body.classList.remove('learnmode');
+  document.querySelectorAll('.knob.learn').forEach(k => k.classList.remove('learn'));
+  store.set('vn_ccmap', ccMap);
+}
+
+// ------------------------------------------------------------------ notes & keyboard
+let kbBase = 60, held = new Set(), keyEls = {};
+const KB_LO = 36, KB_HI = 96;
+function noteOn(n, v = 0.85) { if (n < 0 || n > 127) return; Bridge.noteOn(n, v); keyVis(n, true); }
+function noteOff(n) { if (n < 0 || n > 127) return; Bridge.noteOff(n); keyVis(n, false); }
+function keyVis(n, on) { const k = keyEls[n]; if (k) k.classList.toggle('down', on); }
+function buildKeys() {
+  const kb = $('#keys');
+  const whites = []; for (let n = KB_LO; n <= KB_HI; n++) if (![1, 3, 6, 8, 10].includes(n % 12)) whites.push(n);
+  const ww = 100 / whites.length;
+  whites.forEach((n, i) => { const k = el('div', 'wk'); k.style.left = i * ww + '%'; k.style.width = ww + '%'; if (n % 12 === 0) k.appendChild(el('span', null, 'C' + (n / 12 - 1))); k.dataset.n = n; kb.appendChild(k); keyEls[n] = k; });
+  for (let n = KB_LO; n <= KB_HI; n++) if ([1, 3, 6, 8, 10].includes(n % 12)) {
+    const wi = whites.indexOf(n - 1); const k = el('div', 'bk'); k.style.left = ((wi + 1) * ww - ww * 0.31) + '%'; k.style.width = ww * 0.62 + '%'; k.dataset.n = n; kb.appendChild(k); keyEls[n] = k;
+  }
+  let mouseNote = -1, down = false;
+  const velFromY = (e, t) => { const r = t.getBoundingClientRect(); return clamp(0.35 + 0.65 * (e.clientY - r.top) / r.height, 0.2, 1); };
+  kb.addEventListener('pointerdown', e => { const t = e.target.closest('[data-n]'); if (!t) return; down = true; kb.setPointerCapture(e.pointerId); mouseNote = +t.dataset.n; noteOn(mouseNote, velFromY(e, t)); });
+  kb.addEventListener('pointermove', e => { if (!down) return; const t = document.elementFromPoint(e.clientX, e.clientY); const k = t && t.closest && t.closest('#keys [data-n]'); if (k && +k.dataset.n !== mouseNote) { noteOff(mouseNote); mouseNote = +k.dataset.n; noteOn(mouseNote, velFromY(e, k)); } });
+  const up = () => { if (down) { down = false; noteOff(mouseNote); mouseNote = -1; } };
+  kb.addEventListener('pointerup', up); kb.addEventListener('pointercancel', up);
+}
+const KEYMAP = { KeyA: 0, KeyW: 1, KeyS: 2, KeyE: 3, KeyD: 4, KeyF: 5, KeyT: 6, KeyG: 7, KeyY: 8, KeyH: 9, KeyU: 10, KeyJ: 11, KeyK: 12, KeyO: 13, KeyL: 14, KeyP: 15, Semicolon: 16 };
+const pressed = {};
+function setOct(b) { kbBase = clamp(b, 24, 96); $('#octTxt').textContent = 'C' + (kbBase / 12 - 1); }
+window.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'KeyZ') { setOct(kbBase - 12); return; }
+  if (e.code === 'KeyX') { setOct(kbBase + 12); return; }
+  if (e.code === 'Space') { e.preventDefault(); panic(); return; }
+  const o = KEYMAP[e.code]; if (o == null || o < 0 || pressed[e.code] != null) return;
+  pressed[e.code] = kbBase + o; noteOn(kbBase + o, 0.85);
+});
+window.addEventListener('keyup', e => { const n = pressed[e.code]; if (n != null) { noteOff(n); delete pressed[e.code]; } });
+window.addEventListener('blur', () => { for (const c in pressed) { noteOff(pressed[c]); delete pressed[c]; } });
+function panic() { Bridge.panic(); Object.values(keyEls).forEach(k => k.classList.remove('down')); $('#holdBtn').classList.remove('on'); Bridge.sustain(false); }
+
+function wheels() {
+  const mk = (id, spring, fn) => {
+    const w = $(id), th = w.querySelector('.w'); let v = spring ? 0.5 : 0;
+    const draw = () => th.style.top = ((1 - v) * 84 + 17) + '%';
+    const setV = x => { v = clamp(x, 0, 1); draw(); fn(v); };
+    w.addEventListener('pointerdown', e => {
+      w.setPointerCapture(e.pointerId); let y0 = e.clientY, v0 = v;
+      const mv = ev => setV(v0 + (y0 - ev.clientY) / 100);
+      const up = () => { w.removeEventListener('pointermove', mv); w.removeEventListener('pointerup', up); if (spring) { const s0 = v, t0 = performance.now(); const anim = t => { const k = Math.min(1, (t - t0) / 150); setV(s0 + (0.5 - s0) * k); if (k < 1) requestAnimationFrame(anim); }; requestAnimationFrame(anim); } };
+      w.addEventListener('pointermove', mv); w.addEventListener('pointerup', up);
+    });
+    draw();
+    return setV;
+  };
+  window._setPB = mk('#pbWheel', true, v => Bridge.bend(v * 2 - 1));
+  window._setMW = mk('#modWheel', false, v => Bridge.wheel(v));
+}
+
+// ------------------------------------------------------------------ Web MIDI
+let midiCh = 0;  // 0 = omni
+function midiBlink() { const l = $('#midiLed'); l.classList.add('on'); clearTimeout(l._t); l._t = setTimeout(() => l.classList.remove('on'), 80); }
+function handleCC(cc, val) {
+  if (learnTarget) {
+    const id = learnTarget;
+    for (const k in ccMap) if (ccMap[k] === id) delete ccMap[k];
+    ccMap[cc] = id; endLearn(); hint(id, 'Mapped to MIDI CC ' + cc); return;
+  }
+  const id = ccMap[cc];
+  if (id) { const p = PI[id]; setParam(id, p.min + (val / 127) * (p.max - p.min)); return; }
+  if (cc === 1) { window._setMW && window._setMW(val / 127); }
+  else if (cc === 64) Bridge.sustain(val >= 64);
+  else if (cc === 120 || cc === 123) panic();
+}
+function initWebMidi() {
+  const selIn = $('#midiIn');
+  if (!navigator.requestMIDIAccess) { selIn.innerHTML = '<option>MIDI not supported</option>'; return; }
+  navigator.requestMIDIAccess({ sysex: false }).then(acc => {
+    const refresh = () => {
+      const cur = selIn.value;
+      selIn.innerHTML = '<option value="*">All MIDI inputs</option>';
+      acc.inputs.forEach(i => { const o = el('option', null, i.name); o.value = i.id; selIn.appendChild(o); });
+      selIn.value = [...selIn.options].some(o => o.value === cur) ? cur : '*';
+      acc.inputs.forEach(i => { i.onmidimessage = (selIn.value === '*' || selIn.value === i.id) ? onMidi : null; });
+    };
+    acc.onstatechange = refresh; selIn.onchange = refresh; refresh();
+  }).catch(() => { selIn.innerHTML = '<option>MIDI blocked here</option>'; selIn.title = 'Web MIDI is blocked in this frame. Download the HTML file and open it in Chrome or Edge.'; });
+}
+function onMidi(m) {
+  const [st, d1 = 0, d2 = 0] = m.data; const type = st & 0xf0, ch = (st & 0x0f) + 1;
+  if (st >= 0xf0) return;
+  if (midiCh && ch !== midiCh) return;
+  midiBlink();
+  if (type === 0x90 && d2 > 0) noteOn(d1, d2 / 127);
+  else if (type === 0x80 || (type === 0x90 && d2 === 0)) noteOff(d1);
+  else if (type === 0xB0) handleCC(d1, d2);
+  else if (type === 0xE0) { const v = ((d2 << 7) | d1) / 16383; Bridge.bend(v * 2 - 1); }
+  else if (type === 0xC0) loadPresetIndex(d1);
+}
+
+// ------------------------------------------------------------------ presets
+let userPresets = store.get('vn_user_presets', []);
+let curName = 'Init Neon';
+function allPresets() { return VN_PRESETS.concat(userPresets.map(u => Object.assign({ user: true, cat: 'User' }, u))); }
+function fillPresetSel() {
+  const s = $('#presetSel'); s.innerHTML = '';
+  const cats = {}; allPresets().forEach((p, i) => { (cats[p.cat] = cats[p.cat] || []).push([p, i]); });
+  for (const c in cats) { const g = el('optgroup'); g.label = c === 'User' ? 'User presets' : c; cats[c].forEach(([p, i]) => { const o = el('option', null, String(i + 1).padStart(2, '0') + '  ' + p.name); o.value = i; g.appendChild(o); }); s.appendChild(g); }
+}
+function setPresetLabel(name) { curName = name; const s = $('#presetSel'); const i = allPresets().findIndex(p => p.name === name); if (i >= 0) s.value = i; }
+function applyValues(vals, name) {
+  P.forEach(p => { const v = vals[p.id] != null ? vals[p.id] : p.def; setParam(p.id, v); });
+  curName = name; Bridge.name(name);
+}
+function loadPresetIndex(i) {
+  const all = allPresets(); if (!all.length) return;
+  i = ((i % all.length) + all.length) % all.length;
+  const pr = all[i];
+  const vals = {}; P.forEach(p => vals[p.id] = p.def);
+  // arp / tempo settings belong to the preset; host sync is a global preference
+  Object.assign(vals, pr.p); vals.host_sync = get('host_sync');
+  applyValues(vals, pr.name);
+  $('#presetSel').value = i;
+  hint('master', '<b style="color:#22e8ff">' + pr.name + '</b> loaded. ');
+}
+function currentValues() { const o = {}; P.forEach(p => { if (Math.abs(state[p.index] - p.def) > 1e-6) o[p.id] = +state[p.index].toFixed(4); }); return o; }
+function nameDialog(def, cb) {
+  const d = el('div'); d.style.cssText = 'position:fixed;inset:0;z-index:70;background:#0009;display:flex;align-items:center;justify-content:center';
+  d.innerHTML = '<div class="box" style="padding:18px;display:flex;gap:8px;align-items:center;background:#121218"><span style="font-size:12px;color:#aab">Preset name</span><input id="pn" maxlength="28" style="background:#071012;color:#9effe9;border:1px solid #1d3a3f;border-radius:4px;padding:6px 8px;font-family:Consolas,monospace;outline:none;width:220px"><button class="btn" id="pok">Save</button><button class="btn" id="pcx">Cancel</button></div>';
+  document.body.appendChild(d);
+  const inp = d.querySelector('#pn'); inp.value = def; inp.focus(); inp.select();
+  const done = ok => { const v = inp.value.trim(); d.remove(); if (ok && v) cb(v); };
+  d.querySelector('#pok').onclick = () => done(true); d.querySelector('#pcx').onclick = () => done(false);
+  inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') done(true); if (e.key === 'Escape') done(false); });
+}
+function initPresets() {
+  fillPresetSel();
+  $('#presetSel').addEventListener('change', e => { loadPresetIndex(+e.target.value); e.target.blur(); });
+  $('#prevP').onclick = () => loadPresetIndex((+$('#presetSel').value || 0) - 1);
+  $('#nextP').onclick = () => loadPresetIndex((+$('#presetSel').value || 0) + 1);
+  $('#saveP').onclick = () => nameDialog(curName.startsWith('Init') ? 'My Patch' : curName, name => {
+    const ex = userPresets.findIndex(u => u.name === name);
+    const pr = { name, p: currentValues() };
+    if (ex >= 0) userPresets[ex] = pr; else userPresets.push(pr);
+    store.set('vn_user_presets', userPresets); fillPresetSel(); setPresetLabel(name); curName = name; Bridge.name(name);
+    hint('master', 'Saved user preset "' + name + '".');
+  });
+  $('#exportP').onclick = () => {
+    const blob = new Blob([JSON.stringify({ synth: 'Virtual Neon', version: 1, name: curName, p: currentValues(), cc: ccMap }, null, 1)], { type: 'application/json' });
+    const a = el('a'); a.href = URL.createObjectURL(blob); a.download = curName.replace(/[^\w\- ]+/g, '') + '.vnpreset'; document.body.appendChild(a); a.click(); a.remove();
+  };
+  $('#importP').onclick = () => $('#importFile').click();
+  $('#importFile').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try { const j = JSON.parse(await f.text()); const name = j.name || f.name.replace(/\.\w+$/, '');
+      const vals = {}; P.forEach(p => vals[p.id] = p.def); Object.assign(vals, j.p || {}); applyValues(vals, name);
+      userPresets = userPresets.filter(u => u.name !== name); userPresets.push({ name, p: j.p || {} }); store.set('vn_user_presets', userPresets); fillPresetSel(); setPresetLabel(name);
+    } catch (err) { hint('master', 'Could not read that preset file.'); }
+    e.target.value = '';
+  };
+  $('#randP').onclick = surprise;
+}
+function surprise() {
+  const R = (a, b) => a + Math.random() * (b - a), I = (a, b) => Math.floor(R(a, b + 1)), pick = a => a[I(0, a.length - 1)];
+  const vals = {}; P.forEach(p => vals[p.id] = p.def);
+  Object.assign(vals, {
+    osc1_wave: I(0, 19), osc1_shape: R(0, 1), osc2_wave: I(0, 19), osc2_shape: R(0, 1), osc2_level: R(0.2, 0.8), osc2_semi: pick([0, 0, 0, 7, 12, -12, 5]),
+    osc2_fine: R(-15, 15), osc2_mod: pick([0, 0, 0, 1, 2]), osc3_level: pick([0, 0, 0.4]), osc3_oct: -1,
+    flt_type: pick([0, 0, 1, 1, 2, 3]), flt_cutoff: R(0.3, 0.8), flt_reso: R(0, 0.7), flt_env: R(-0.2, 0.7), feg_a: R(0, 0.5), feg_d: R(0.3, 0.8), feg_s: R(0, 0.8),
+    aeg_a: pick([0, 0.05, 0.3, 0.6]), aeg_d: R(0.4, 0.8), aeg_s: R(0.2, 1), aeg_r: R(0.3, 0.75), voice_mode: pick([0, 0, 0, 1, 2]), glide: pick([0, 0, 0.15]),
+    p1_src: pick([1, 2]), p1_dst: pick([5, 6, 9, 15]), p1_amt: R(-0.5, 0.5), lfo1_rate: R(0.2, 0.7), lfo2_rate: R(0.2, 0.7), lfo1_wave: I(0, 4),
+    mfx_type: I(0, 3), mfx_mix: R(0.2, 0.7), dly_div: pick([3, 6, 7]), dly_mix: R(0.1, 0.35), arp_on: pick([0, 0, 0, 1]), arp_type: I(0, 4), arp_range: I(1, 3)
+  });
+  for (let i = 1; i <= 16; i++) vals['arp_s' + i] = Math.random() < 0.8 ? 1 : 0;
+  vals.host_sync = get('host_sync');
+  applyValues(vals, 'Random Patch #' + I(100, 999));
+}
+
+// ------------------------------------------------------------------ status
+let vleds = [];
+function setStatus(led, voices) {
+  vleds.forEach((l, i) => l.classList.toggle('on', i < voices));
+  if (window._arpSteps) [...window._arpSteps.children].forEach((s, i) => s.classList.toggle('cur', i === led && get('arp_on') > 0.5));
+}
+function refreshSyncVis() {
+  const vis = (id, on) => { const k = document.querySelector('.knob[data-p="' + id + '"]'); if (k) k.closest('.cell').style.opacity = on ? 1 : 0.35; };
+  vis('dly_time', get('dly_sync') < 0.5); vis('lfo1_rate', get('lfo1_tsync') < 0.5); vis('lfo2_rate', get('lfo2_tsync') < 0.5);
+}
+
+// ------------------------------------------------------------------ layout scaling
+function fit() {
+  const st = $('#stage'); const W = 1640, H = st.scrollHeight || 980;
+  const s = Math.max(0.45, Math.min(innerWidth / W, IS_JUCE ? innerHeight / H : 10, 1.4));
+  st.style.transform = `scale(${s})`; st.style.width = W + 'px';
+  st.style.marginLeft = Math.max(0, (innerWidth - W * s) / 2) + 'px';
+  document.body.style.height = (H * s) + 'px';
+}
+
+// ------------------------------------------------------------------ boot
+function boot() {
+  const vl = $('#vleds'); for (let i = 0; i < 8; i++) { const l = el('span', 'led'); vl.appendChild(l); vleds.push(l); }
+  const ch = $('#midiCh'); ch.innerHTML = '<option value="0">Omni</option>' + Array.from({ length: 16 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('');
+  ch.value = store.get('vn_midich', 0); midiCh = +ch.value; ch.onchange = () => { midiCh = +ch.value; store.set('vn_midich', midiCh); };
+  build(); buildKeys(); wheels(); initPresets(); setOct(60);
+  $('#learnBtn').onclick = () => { learnMode = !learnMode; $('#learnBtn').classList.toggle('on', learnMode); document.body.classList.toggle('learnmode', learnMode);
+    if (learnMode) $('#hint').innerHTML = '<b>MIDI Learn:</b> click a control, then move a knob on your MIDI controller. Click Learn again to cancel.'; else endLearn(); };
+  $('#panicBtn').onclick = panic;
+  $('#helpBtn').onclick = () => $('#help').classList.add('show');
+  $('#help').onclick = () => $('#help').classList.remove('show');
+  $('#octDn').onclick = () => setOct(kbBase - 12); $('#octUp').onclick = () => setOct(kbBase + 12);
+  $('#holdBtn').onclick = () => { const on = !$('#holdBtn').classList.contains('on'); $('#holdBtn').classList.toggle('on', on); Bridge.sustain(on); };
+  refreshAll();
+  window.addEventListener('resize', fit); fit(); setTimeout(fit, 50);
+  requestAnimationFrame(frame);
+  setTimeout(initPreviewWasm, 30);
+  if (IS_JUCE) {
+    $('#overlay').remove(); $('#power').style.display = 'none';
+    $('#midiIn').innerHTML = '<option>Host / device MIDI</option>'; $('#midiIn').disabled = true;
+    $('#midiCh').disabled = true; $('#midiCh').title = 'Channel filtering is handled by the host';
+    $('#exportP').style.display = 'none'; $('#importP').style.display = 'none';
+    Bridge.start();
+  } else {
+    const go = async () => {
+      try { await Bridge.start(); $('#overlay').remove(); $('#power').classList.add('on'); initWebMidi(); }
+      catch (e) { $('#overlay p:last-of-type').textContent = 'Audio could not start: ' + e.message; console.error(e); }
+    };
+    if (!window.VN_WASM_B64 && location.protocol === 'file:') {
+      $('#overlay p:last-of-type').innerHTML = 'This is the <b>source</b> page (web/index.html), which only works from a web server.<br>Open <b>VirtualNeon.html</b> instead: the all-in-one file in the top folder of the zip (also in <b>dist/</b>).';
+      $('#startBtn').disabled = true; $('#startBtn').style.opacity = 0.4; $('#power').disabled = true;
+      return;
+    }
+    $('#startBtn').onclick = go;
+    $('#power').onclick = go;
+  }
+  ready = true;
+  window.VN = { setParam, get, noteOn, noteOff, state, loadPresetIndex, audioMode: () => Bridge.mode ? Bridge.mode() : 'juce' };   // handy for debugging / testing
+}
+boot();
+})();
+</script>
+</body>
+</html>
