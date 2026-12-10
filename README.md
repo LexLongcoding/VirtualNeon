@@ -48,10 +48,10 @@ and publishes a release when you push a tag such as `v1.0.1`.
 
 **Option B: build locally.**
 
-1. Install **Visual Studio 2022** (workload "Desktop development with C++") and **CMake 3.22+**. Git is required too.
+1. Install **Visual Studio 2022 or newer** (workload "Desktop development with C++") and **CMake 3.22+**. Git is required too.
 2. From this folder:
    ```
-   cmake -S plugin -B build -G "Visual Studio 17 2022" -A x64
+   cmake -S plugin -B build -A x64
    cmake --build build --config Release
    ```
    CMake downloads JUCE 8.0.9 and the Microsoft WebView2 SDK automatically (statically linked, so there's no DLL to ship).

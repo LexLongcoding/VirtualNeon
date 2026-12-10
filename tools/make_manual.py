@@ -228,8 +228,8 @@ CH.append(chap('2', 'Installation', '#0bb8cc', '''
 <li>Insert <b>Virtual Neon</b> on an instrument / MIDI track. It appears under Instruments → Synth.</li></ol>
 <div class="tip"><b>Requirement:</b> the panel uses Microsoft Edge <b>WebView2</b>, which is built into Windows 11 and up-to-date Windows 10. If the plugin window stays blank, install the free “WebView2 Evergreen Runtime” from Microsoft.</div>
 <h2>Building from source</h2>
-<p>The project includes a GitHub Actions workflow that builds the plugin and app automatically. To build locally you need Visual Studio 2022 (Desktop development with C++) and CMake 3.22 or later. From the project folder, run:</p>
-<p><code>cmake -S plugin -B build -G "Visual Studio 17 2022" -A x64</code><br><code>cmake --build build --config Release</code></p>
+<p>The project includes a GitHub Actions workflow that builds the plugin and app automatically. To build locally you need Visual Studio 2022 or newer (Desktop development with C++) and CMake 3.22 or later. From the project folder, run:</p>
+<p><code>cmake -S plugin -B build -A x64</code><br><code>cmake --build build --config Release</code></p>
 <p>JUCE and the WebView2 SDK are downloaded automatically. See <code>README.md</code> for details.</p>'''))
 
 CH.append(chap('3', 'Quick start: your first sound in 5 minutes', '#2fbf6a', f'''
